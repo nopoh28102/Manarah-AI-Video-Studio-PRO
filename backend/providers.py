@@ -1,5 +1,5 @@
 """Optional providers; no credentials stored by this application."""
-import json, os, re, subprocess, tempfile, urllib.request, urllib.error
+import sys, json, os, re, subprocess, tempfile, urllib.request, urllib.error
 from pathlib import Path
 from engine import tool, validate
 
@@ -19,6 +19,9 @@ def plan_with(agent, project, brief):
     return json.loads(match.group())
 
 def transcribe(path, output, model='small', language='ar'):
+    if getattr(sys,'frozen',False) or os.environ.get('MANARAH_STT_RUNNER'):
+        from manarah_stt import isolated_transcribe
+        return isolated_transcribe(path,output,model,language)
     from faster_whisper import WhisperModel
     if model not in ('tiny','base','small','medium'): raise ValueError('Unsupported model')
     def stamp(t):

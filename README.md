@@ -1,4 +1,4 @@
-# Manarah AI Video Studio PRO — Electron rewrite (1.0.0-alpha.7)
+# Manarah AI Video Studio PRO — Electron rewrite (1.0.0-alpha.8)
 
 Electron + React + TypeScript desktop app. Python headless media workers, SQLite project storage and FFmpeg. Replaces the old Tkinter application; Git history preserves it.
 
@@ -27,3 +27,6 @@ Edit UTF-8 SRT timing and text in the Captions tab. Retime an original SRT throu
 
 ## Measured mastering and hardware encoding
 Quality tab measures integrated LUFS and true peak using FFmpeg. Two-pass normalization produces a separate MP4 while copying the video stream; verifies duration and reports before/after, not aesthetic repair. The encoder test actually encodes sample frames with CPU/NVENC/QSV/AMF. Select an available encoder for final transcode; filters/compositing remain CPU-based. No silent fallback or GPU guarantee.
+
+## Packaged speech runtime
+Settings offers Python 3.12 installation and explicit installation of faster-whisper 1.2.1 into a per-user virtual environment. The installer includes the isolated runner script but not Python/models. Once installed, the packaged worker dispatches transcription to that runtime. First use downloads the selected model. CPU mode; external setup/model inference still requires testing. CI also verifies the packaged worker SQLite protocol.

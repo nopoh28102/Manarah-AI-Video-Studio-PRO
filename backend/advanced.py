@@ -13,7 +13,7 @@ def extended_inventory():
     return result
 
 def install(kind):
-    ids={'ffmpeg':'Gyan.FFmpeg','node':'OpenJS.NodeJS.LTS','blender':'BlenderFoundation.Blender','ollama':'Ollama.Ollama','git':'Git.Git'}
+    ids={'ffmpeg':'Gyan.FFmpeg','node':'OpenJS.NodeJS.LTS','blender':'BlenderFoundation.Blender','ollama':'Ollama.Ollama','git':'Git.Git','python':'Python.Python.3.12'}
     if os.name!='nt' or kind not in ids: raise ValueError('Unsupported package')
     stdout,_=run([tool('winget'),'install','--id',ids[kind],'-e','--source','winget','--accept-package-agreements','--accept-source-agreements'],timeout=1800)
     return {'package':ids[kind],'message':'Restart Studio after installation to refresh PATH.','log':stdout[-3000:]}

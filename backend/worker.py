@@ -7,6 +7,7 @@ from providers import eleven_voice,transcribe
 from production import inventory,process_clip,inspect_media,render_motion_project,render_blender,comfy_generate,launch_openmontage,launch_weftcut
 from intelligence import analyze,local_plan,collaborative_plan,reference_profile,render_review
 from mcp_bridge import catalog,tool_call
+from manarah_stt import status as speech_status,install_speech
 from manarah_mastering import measure_audio,mastering,encoder_inventory,transcode_hardware
 from captions import read_srt,save_srt,retime,project_captions
 from character_studio import animate_character,generate_character,validate_image
@@ -33,6 +34,8 @@ def execute(op,d):
     if op=='audio_master':return mastering(d['source'],d['output'],progress)
     if op=='encoders':return encoder_inventory(progress)
     if op=='encode':return transcode_hardware(d['source'],d['output'],d['encoder'],progress)
+    if op=='speech_status':return speech_status()
+    if op=='speech_install':return install_speech(progress)
     if op=='inventory': return extended_inventory()
     if op=='install': return install(d['kind'])
     if op=='eleven_login': return eleven_login()
