@@ -1,21 +1,10 @@
-# Manarah AI Video Studio PRO — v0.5.0 integration preview
-A Windows local-first desktop video production workspace. Not a finished replacement for a professional NLE.
+# Manarah AI Video Studio PRO — Electron rewrite (1.0.0-alpha.1)
 
-## Start
-Install Python 3.12 (including Tkinter) and FFmpeg (full build with libass/libx264). Use Start.cmd or py -3.12 studio_app.py. GitHub Actions builds a Windows setup EXE using PyInstaller/Inno Setup; FFmpeg remains an external prerequisite. Build locally with build-windows.ps1 after installing Inno Setup 6.
+Electron + React + TypeScript desktop app. Python headless media workers, SQLite project storage and FFmpeg. Replaces the old Tkinter application; Git history preserves it.
 
-## What is implemented
-- Sequential base edit, trim, undo, frame scrub, timed video/image overlays and independently timed audio, subtitles, title animation, music mix, color/audio filters, MP4 export with technical review.
-- Local motion cards, scene-change and silence analysis, reviewable local edit suggestions, reference technical profile.
-- Optional installed Ollama vision model receives two local frames per clip. Optional authenticated Claude/Codex plan and review uses only the approved observations/brief.
-- Installed HyperFrames/Remotion project rendering, Blender animation rendering and local ComfyUI API workflow submission; results are ingested into the timeline. OpenMontage interactive launch, WeftCut launch and manual MCP tool bridge.
-- Optional ElevenLabs API-key TTS, requires explicit paid-use confirmation; faster-whisper source-mode transcription (not packaged).
-- Quality report: black/freeze/silence, volume, stream metadata, decode.
-- Local enhancement: stabilization, denoise, sharpen, interpolation, proxy, warm grade.
+## Run
+Install Node.js 22+, Python 3.12 and a full FFmpeg build (libass/libx264) on PATH. Then npm install and npm start. Windows CI packages a headless Python worker and creates an NSIS installer EXE. FFmpeg remains an external prerequisite. Optional third-party engines/models must be installed separately. No credentials in Git.
 
-## External prerequisites
-Install the engines independently according to upstream docs and licenses. No bundled AI models, prebuilt third-party motion projects or automatic external billing. Existing Codex/Claude accounts must be authenticated. Optional local vision: install Ollama with a local vision-capable model. ElevenLabs requires a key in ELEVENLABS_API_KEY (not OAuth). Do not send sensitive recordings or descriptions without consent.
-
-## Verify
-python -m unittest -v
-The tests generate actual sample media and verify decoding, timing, overlay pixel, source preservation and shot detection. CI results determine the exact verified version. External provider and model integration remains unverified end-to-end. See ARCHITECTURE.md.
+## Integrations
+The production panel exposes local motion cards, timed overlays and audio, render/review, Claude/Codex planning, ElevenLabs key-based voice, installed HyperFrames/Remotion/Blender projects, local ComfyUI workflow, optional Ollama vision, external OpenMontage launch and WeftCut MCP tools. No claim that these external engines have passed end-to-end verification. Local speech transcription requires faster-whisper in source mode; the packaged worker excludes it. 
+See ARCHITECTURE.md for boundaries.

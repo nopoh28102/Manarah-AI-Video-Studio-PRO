@@ -1,0 +1,55 @@
+"""JSON-only worker for Electron. All paths selected by main process; no GUI."""
+import sys,json,os,sqlite3,time,traceback
+from pathlib import Path
+from engine import video_info,probe,duration,apply_plan
+from motion import create_motion
+from providers import eleven_voice,transcribe
+from production import inventory,process_clip,inspect_media,render_motion_project,render_blender,comfy_generate,launch_openmontage,launch_weftcut
+from intelligence import analyze,local_plan,collaborative_plan,reference_profile,render_review
+from mcp_bridge import catalog,tool_call
+
+def progress(s): print(s,file=sys.stderr,flush=True)
+def db():
+    connection=sqlite3.connect(os.environ.get('MANARAH_DB',str(Path.home()/'.manarah-projects.sqlite')))
+    connection.execute('CREATE TABLE IF NOT EXISTS projects (name TEXT PRIMARY KEY, data TEXT NOT NULL, updated REAL NOT NULL)')
+    return connection
+
+def execute(op,d):
+    if op=='probe':
+        x=probe(d['path']);return {'duration':duration(x),'streams':x['streams']}
+    if op=='inventory': return inventory()
+    if op=='render': return render_review(d['project'],d['output'],progress)
+    if op=='motion': return create_motion(d['scenes'],d['output'],d.get('preset','landscape'),d.get('seconds',4))
+    if op=='analyze': return analyze(d['project'],d.get('model',''),progress=progress)
+    if op=='plan':
+        p=d['project'];obs=analyze(p,d.get('model',''),progress=progress);plan=local_plan(p,obs) if d.get('agent')=='local' else collaborative_plan(p,d['brief'],obs,d.get('agent','both'),progress)
+        return {'observations':obs,'plan':plan,'project':apply_plan(p,plan)}
+    if op=='reference':return reference_profile(d['path'])
+    if op=='review':return inspect_media(d['path'])
+    if op=='effect':return process_clip(d['source'],d['output'],d['effect'])
+    if op=='voice':return {'output':eleven_voice(d['text'],d['voice'],d['output'])}
+    if op=='transcribe':return {'output':transcribe(d['path'],d['output'],d.get('model','small'),d.get('language','ar'))}
+    if op=='comfy':return comfy_generate(d['workflow'],d['output'],int(d.get('port',8188)),progress=progress)
+    if op=='blender':return render_blender(d['source'],d['output'],int(d.get('fps',30)))
+    if op in ('hyperframes','remotion'):return render_motion_project(op,d['folder'],d['output'],d.get('entry',''),d.get('composition',''))
+    if op=='openmontage':return {'pid':launch_openmontage(d['folder'],d['agent']).pid}
+    if op=='weftcut':return {'pid':launch_weftcut(d['executable']).pid}
+    if op=='mcp_list':return catalog(d['executable'])
+    if op=='mcp_call':return tool_call(d['executable'],d['name'],d['arguments'])
+    if op.startswith('project_'):
+        with db() as conn:
+            if op=='project_save':
+                name=str(d['name']).strip()[:120]
+                if not name: raise ValueError('Project name required')
+                conn.execute('INSERT INTO projects VALUES(?,?,?) ON CONFLICT(name) DO UPDATE SET data=excluded.data,updated=excluded.updated',(name,json.dumps(d['project'],ensure_ascii=False),time.time()));return {'name':name}
+            if op=='project_list':return [{'name':n,'updated':t} for n,t in conn.execute('SELECT name,updated FROM projects ORDER BY updated DESC')]
+            if op=='project_load':
+                row=conn.execute('SELECT data FROM projects WHERE name=?',(d['name'],)).fetchone()
+                if not row:raise ValueError('Project not found')
+                return json.loads(row[0])
+    raise ValueError('Unknown operation')
+if __name__=='__main__':
+    try:
+        payload=json.load(sys.stdin); value=execute(payload['op'],payload.get('data',{})); print(json.dumps({'ok':True,'value':value},ensure_ascii=False))
+    except Exception as e:
+        print(json.dumps({'ok':False,'error':str(e)},ensure_ascii=False))
