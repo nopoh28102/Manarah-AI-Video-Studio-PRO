@@ -1,6 +1,6 @@
 {
   "name": "manarah-ai-video-studio-pro",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "description": "Hybrid AI Video Production, Motion Graphics & Non-Destructive NLE Desktop Studio",
   "author": "Manarah",
@@ -15,6 +15,8 @@
   },
   "dependencies": {
     "dockview": "^8.11.0",
+    "gsap": "^3.15.1",
+    "lottie-web": "^5.13.0",
     "lucide-react": "^1.86.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
@@ -43,6 +45,10 @@
       {
         "from": "build/setup-engines.ps1",
         "to": "backend/setup-engines.ps1"
+      },
+      {
+        "from": "assets",
+        "to": "assets"
       }
     ],
     "win": {

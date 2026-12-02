@@ -1,6 +1,6 @@
-# Manarah AI Video Studio PRO (v2.0.0)
+# Manarah AI Video Studio PRO (v2.1.0)
 
-**استوديو منارة الاحترافي للمونتاج وإنتاج الفيديو بالذكاء الاصطناعي والموشن جرافيك (Windows x64)**
+**استوديو منارة الاحترافي للمونتاج وإنتاج فيديوهات الريلز العصرية والذكاء الاصطناعي والموشن جرافيك (Windows x64)**
 
 Manarah AI Video Studio PRO is a local-first, privacy-respecting desktop NLE, Motion Graphics Studio, Character Animation Studio, and Multi-Agent AI Video Production suite built on Electron, React, TypeScript, Dockview, Python headless workers, SQLite, and FFmpeg.
 
@@ -8,6 +8,7 @@ Manarah AI Video Studio PRO is a local-first, privacy-respecting desktop NLE, Mo
 - **Universal Timeline Bridge v2 + OpenTimelineIO (`.otio`)**: Non-destructive multi-track editing (Video, Motion/Overlay, Character, Text, Subtitles, Adjustment/FX, Audio), cubic-bezier keyframes, `xfade` transitions, speed/reverse/freeze-frame, non-destructive color grading & `.cube` 3D LUTs, real PCM audio waveforms, clip thumbnail strips, proxy mode, and lossless `.otio` interchange.
 - **Professional Dockable NLE Workspace (Dockview MIT)**: Custom frameless Electron title bar, drag-and-drop split panels, Focus Mode, layout persistence/reset, Arabic RTL & English LTR switch, 11 specialized workspace modes, and NLE keyboard shortcuts (`Space`, `←`/`→`, `C`/`Ctrl+B`, `Ctrl+Z`/`Y`, `Ctrl+S`, `F`).
 - **Pro Preview Monitor**: Live composite playback, frame-by-frame stepping, shuttle speed, Fit/Fill/Zoom, Safe Zones (90%/80%), Aspect Ratio Guides (9:16, 1:1, 4:5), interactive Before/After split comparison wipe, sandboxed live HyperFrames motion preview, and dropped-frame telemetry.
+- **Viral Reels & After-Effects GSAP Engine (v2.1.0)**: Sandboxed **Electron Offscreen Chromium GSAP 3.15 + Lottie + Canvas2D Bokeh + SVG** motion renderer (100% WYSIWYG offline), bundled OFL Arabic pro fonts (**Cairo**, **Tajawal**, **IBM Plex Sans Arabic**, **Readex Pro**), **8 Viral Transitions** (`zoom_punch`, `whip_pan_left/right`, `rgb_glitch`, `flash_burn`, `camera_shake`, `smooth_wipe`, `circle_reveal`), **12-asset Studio WAV SFX & Music Beds** with **Auto Sound Design** (`whoosh`, `pop`, `riser`, `impact_boom`, `glitch`, `shutter`, `reels_beat`), and **Word-by-Word Hormozi/CapCut Arabic Captions**.
 - **HyperFrames Primary Motion Studio + Remotion + 17 Original Arabic/English Templates**: Built-in editable Arabic RTL templates (including Speech Therapy articulation with Tashkeel, ABA Visual Schedules, Educational Explainers, Animated Statistics, Medical/Scientific Diagrams, Infographics, Lower Thirds, Logo Reveals, Kinetic Typography), AI scene authoring via Codex/Claude, sandboxed live preview, and real MP4 rendering linked back to the timeline.
 - **AI Production Orchestrator & 12-Role Multi-Agent Studio**: Uses your official signed-in **Codex CLI**, **Claude Code**, **Gemini CLI**, or 100% local **Ollama** / **Local Offline** mode (zero silent paid fallbacks). Includes **One-Prompt Video Production** generating editable HyperFrames scenes, Arabic SRT captions, timeline assembly, render, and QC.
 - **Semantic Video Intelligence & Therapy Safety Guard**: Multi-level analysis protecting intentional speech-therapy repetition and therapeutic wait pauses (`0.9–4.5s`), plus **Reference Style Engine** (saved SQLite Style Profiles) and customizable **Manarah Brand Kit**.

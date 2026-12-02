@@ -44,6 +44,11 @@ from pro_engines import (
     master_audio_configurable,self_improve_quality_loop,vfx_process_pro,
     character_pro_save,character_pro_list,animate_character_pro,
 )
+from sfx_engine import ensure_sfx_library,apply_auto_sound_design
+from reels_engine import (
+    VIRAL_REELS_TEMPLATES,VIRAL_TRANSITIONS,VIRAL_CAPTION_STYLES,
+    build_viral_reels_html,assemble_viral_reel,
+)
 
 def progress(s): print(s,file=sys.stderr,flush=True)
 def db():
@@ -96,6 +101,12 @@ def execute(op,d):
     if op=='character_pro_save':return character_pro_save(d['profile'])
     if op=='character_pro_list':return character_pro_list()
     if op=='character_animate_pro':return animate_character_pro(d['reference'],d['expression'],d['audio'],d['output'],d.get('preset','landscape'),float(d.get('threshold',.035)),d.get('bgColor','#122031'),d.get('subtitle',''),progress)
+    # Viral Reels Engine, SFX Library & Auto Sound Design
+    if op=='sfx_catalog':return ensure_sfx_library()
+    if op=='auto_sfx':return apply_auto_sound_design(d['source'],d.get('events',[]),d['output'],d.get('musicBed','ambient_reels_beat'),float(d.get('musicVolume',.14)),d.get('customSfxDir'),progress)
+    if op=='viral_catalog':return {'templates':VIRAL_REELS_TEMPLATES,'transitions':VIRAL_TRANSITIONS,'captionStyles':VIRAL_CAPTION_STYLES}
+    if op=='viral_scene_html':return {'html':build_viral_reels_html(d.get('templateId','reels-hook-punch'),d.get('props'),int(d.get('width',1080)),int(d.get('height',1920)),float(d.get('duration',4.0)))}
+    if op=='viral_reel_assemble':return assemble_viral_reel(d['scenes'],d['output'],d.get('captions'),d.get('captionStyle','hormozi-gold'),d.get('transitions'),d.get('musicBed','ambient_reels_beat'),float(d.get('musicVolume',.14)),bool(d.get('autoSfx',True)),bool(d.get('filmGrain',True)),int(d.get('width',1080)),int(d.get('height',1920)),int(d.get('fps',30)),progress)
     if op=='character_animate':return animate_character(d['reference'],d['expression'],d['audio'],d['output'],d.get('preset','landscape'),d.get('threshold',.035),progress)
     if op=='character_generate':return generate_character(d['reference'],d['workflow'],d['prompt'],d['output'],int(d.get('port',8188)),progress)
     if op=='captions_read':return read_srt(d['path'])

@@ -89,13 +89,23 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
   const [charPrompt, setCharPrompt] = useState('');
   const [meshAsset, setMeshAsset] = useState<Asset | null>(null);
 
-  // Captions & Shorts
+  // Captions & Shorts & Viral Reels Pro
   const [captionRows, setCaptionRows] = useState<{ start: number; end: number; text: string }[]>([]);
   const [shortSrc, setShortSrc] = useState<Asset | null>(null);
   const [shortSrt, setShortSrt] = useState<Asset | null>(null);
   const [shortRows, setShortRows] = useState<any[]>([]);
   const [shortPreset, setShortPreset] = useState<'portrait' | 'square' | 'social_4_5'>('portrait');
   const [shortFocus, setShortFocus] = useState(0.5);
+  const [viralTpl, setViralTpl] = useState('reels-hook-punch');
+  const [viralTitle, setViralTitle] = useState('٣ أخطاء تؤخّر نطق طفلك دون أن تشعر');
+  const [viralSub, setViralSub] = useState('شاهد النهاية لتعرف الحل العملي خلال ثوانٍ');
+  const [viralBadge, setViralBadge] = useState('انتبه لهذه المعلومة!');
+  const [viralMetric, setViralMetric] = useState('89%');
+  const [viralCapStyle, setViralCapStyle] = useState<'hormozi-gold' | 'manarah-teal' | 'neon-cyber' | 'minimal-edu'>('hormozi-gold');
+  const [viralMusicBed, setViralMusicBed] = useState<'ambient_reels_beat' | 'ambient_edu_pad' | 'none'>('ambient_reels_beat');
+  const [viralAutoSfx, setViralAutoSfx] = useState(true);
+  const [viralGrain, setViralGrain] = useState(true);
+  const [sfxList, setSfxList] = useState<any[]>([]);
 
   // Render & Engines
   const [encoder, setEncoder] = useState('libx264');
@@ -510,6 +520,18 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
                 <button className="action-primary" disabled={p.busy} onClick={createOrUpdateHyperFrames}>Live Preview Scene</button>
                 <button className="action-accent" disabled={p.busy} onClick={renderHyperFramesToTimeline}>Render MP4 → Timeline</button>
               </div>
+              <button
+                className="wide"
+                disabled={p.busy || !hfCode}
+                onClick={async () => {
+                  const output = await api.output('mp4');
+                  if (!output) return;
+                  const dims = p.project.preset === 'portrait' ? { width: 1080, height: 1920 } : p.project.preset === 'square' ? { width: 1080, height: 1080 } : { width: 1920, height: 1080 };
+                  await p.onRunJob('render_viral_scene', { html: hfCode, output, ...dims, fps: 30, duration: hfDuration }, (r) => p.onIngestRendered(r, hfTitle || 'Chromium GSAP Scene'));
+                }}
+              >
+                <Sparkles size={12} /> Render Exact HTML/GSAP via Chromium Offscreen (WYSIWYG MP4)
+              </button>
               <div className="row-2">
                 <button disabled={p.busy} onClick={() => { p.onActiveMotionFolderChange(''); p.onMessage('Ready for new HyperFrames scene'); }}>+ New Scene</button>
                 <button disabled={p.busy} onClick={() => void p.onRunJob('hf_list', {}, (rows) => setHfProjects(rows || []))}>Saved Scenes ({hfProjects.length})</button>
@@ -675,6 +697,44 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
               <label>Optional Encrypted API Key<input type="password" value={voiceSecret} onChange={(e) => setVoiceSecret(e.target.value)} /></label>
               <button onClick={async () => { await api.saveKey(voiceSecret); setVoiceSecret(''); setKeyStatus(await api.keyStatus()); }}>Save / Clear Encrypted Key</button>
               {keyStatus && <small>Configured: {String(keyStatus.configured)} · OS Encryption: {String(keyStatus.encrypted)}</small>}
+            </div>
+
+            <div className="card-section">
+              <div className="sec-title"><Sparkles size={13} /> Studio Sound Effects Library (12 WAV SFX + Auto Sound Design)</div>
+              <div className="row-2">
+                <button disabled={p.busy} onClick={() => void p.onRunJob('sfx_catalog', {}, (rows) => setSfxList(rows || []))}>Load 12 Built-in SFX</button>
+                <button
+                  className="action-accent"
+                  disabled={p.busy || !clip}
+                  onClick={async () => {
+                    const out = await api.output('mp4');
+                    if (!out || !clip) return;
+                    await p.onRunJob('auto_sfx', {
+                      source: clip.path,
+                      output: out,
+                      musicBed: viralMusicBed,
+                      musicVolume: 0.14,
+                      events: [
+                        { sfx: 'impact_boom', time: 0.05, volume: 0.55 },
+                        { sfx: 'pop_bubble', time: 0.8, volume: 0.45 },
+                        { sfx: 'whoosh_fast', time: Math.max(0.2, (clip.end - clip.start) * 0.5), volume: 0.55 },
+                      ],
+                    }, (r) => p.onIngestRendered(r, 'Auto-SFX Mix'));
+                  }}
+                >
+                  Apply Auto-SFX to Clip
+                </button>
+              </div>
+              {sfxList.length > 0 && (
+                <div className="mini-list">
+                  {sfxList.map((s) => (
+                    <div key={s.id} className="mini-card">
+                      <strong>{p.lang === 'ar' ? s.nameAr : s.name}</strong>
+                      <small>{s.category} · {s.duration}s · {s.id}.wav</small>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </>
         )}
@@ -843,44 +903,152 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
           </div>
         )}
 
-        {/* 9. SHORTS & REELS STUDIO */}
+        {/* 9. SHORTS & VIRAL REELS STUDIO PRO */}
         {p.mode === 'shorts' && (
-          <div className="card-section">
-            <div className="sec-title"><Scissors size={13} /> Shorts & Reels Studio v2</div>
-            <div className="row-2">
-              <button disabled={p.busy} onClick={async () => { const a = await pickOne('video'); if (a) setShortSrc(a); }}>Long Video {shortSrc ? '✓' : ''}</button>
-              <button disabled={p.busy} onClick={async () => { const a = await pickOne('srt'); if (a) setShortSrt(a); }}>Matching SRT {shortSrt ? '✓' : ''}</button>
-            </div>
-            <div className="row-2">
-              <label>Aspect Ratio
-                <select value={shortPreset} onChange={(e) => setShortPreset(e.target.value as any)}>
-                  <option value="portrait">9:16 Reels / Shorts</option>
-                  <option value="square">1:1 Square</option>
-                  <option value="social_4_5">4:5 Feed</option>
+          <>
+            <div className="card-section">
+              <div className="sec-title"><Sparkles size={13} /> Viral Reels Pro Engine (GSAP + Cairo Fonts + Viral Transitions + Auto SFX)</div>
+              <label>After-Effects-Grade Reels Template
+                <select value={viralTpl} onChange={(e) => setViralTpl(e.target.value)}>
+                  <option value="reels-hook-punch">🔥 هوك ريلز ناري (GSAP + جزيئات Bokeh)</option>
+                  <option value="reels-big-stat">📊 عداد إحصائي سينمائي (دائرة SVG متحركة)</option>
+                  <option value="reels-3-secrets">💎 بطاقات ٣ أسرار ثلاثية الأبعاد (Glass)</option>
+                  <option value="reels-split-compare">⚡ مقارنة صح / خطأ العصرية (VS)</option>
+                  <option value="reels-kinetic-arabic">✨ تايبوجرافي عربي حركي سريع (Kinetic)</option>
+                  <option value="reels-speech-pro">🗣️ بطاقة نطق وتخاطب فاخرة بالتشكيل</option>
                 </select>
               </label>
-              <label>Reframe Focus ({shortFocus})<input type="range" min="0" max="1" step="0.05" value={shortFocus} onChange={(e) => setShortFocus(+e.target.value)} /></label>
-            </div>
-            <button className="action-primary wide" disabled={p.busy || !shortSrc || !shortSrt} onClick={() => void p.onRunJob('shorts_candidates', { source: shortSrc!.path, subtitles: shortSrt!.path }, (r) => setShortRows(r || []))}>
-              Extract Hook & Highlight Candidates
-            </button>
-            {shortRows.map((row, idx) => (
-              <div key={idx} className="mini-card">
-                <strong>{row.start}s – {row.end}s (Score {row.score})</strong>
-                <small>{row.preview}</small>
+              <label>Badge<input value={viralBadge} onChange={(e) => setViralBadge(e.target.value)} /></label>
+              <label>Main Arabic Hook / Title<input value={viralTitle} onChange={(e) => setViralTitle(e.target.value)} /></label>
+              <label>Subtitle / CTA<input value={viralSub} onChange={(e) => setViralSub(e.target.value)} /></label>
+              <div className="row-2">
+                <label>Big Stat / Letter<input value={viralMetric} onChange={(e) => setViralMetric(e.target.value)} /></label>
+                <label>Word-by-Word Captions
+                  <select value={viralCapStyle} onChange={(e) => setViralCapStyle(e.target.value as any)}>
+                    <option value="hormozi-gold">Hormozi Gold Pop</option>
+                    <option value="manarah-teal">Manarah Modern Teal</option>
+                    <option value="neon-cyber">Neon Cyber Glow</option>
+                    <option value="minimal-edu">Minimal Educational</option>
+                  </select>
+                </label>
+              </div>
+              <label>Reels Music Bed
+                <select value={viralMusicBed} onChange={(e) => setViralMusicBed(e.target.value as any)}>
+                  <option value="ambient_reels_beat">Modern Minimal Reels Beat (120 BPM)</option>
+                  <option value="ambient_edu_pad">Warm Educational Pad</option>
+                  <option value="none">No Music Bed</option>
+                </select>
+              </label>
+              <div className="check-grid">
+                <label className="check-row"><input type="checkbox" checked={viralAutoSfx} onChange={(e) => setViralAutoSfx(e.target.checked)} /> Auto SFX (Whoosh/Pop/Boom/Glitch)</label>
+                <label className="check-row"><input type="checkbox" checked={viralGrain} onChange={(e) => setViralGrain(e.target.checked)} /> Cinema Film Grain</label>
+              </div>
+              <div className="row-2">
                 <button
                   disabled={p.busy}
+                  onClick={() =>
+                    void p.onRunJob('viral_scene_html', {
+                      templateId: viralTpl,
+                      width: 1080,
+                      height: 1920,
+                      duration: 3.8,
+                      props: { badge: viralBadge, title: viralTitle, subtitle: viralSub, metric: viralMetric },
+                    }, (r: any) => { if (r?.html) p.onSetMotionHtml(r.html); })
+                  }
+                >
+                  Live GSAP Preview
+                </button>
+                <button
+                  className="action-primary"
+                  disabled={p.busy}
                   onClick={async () => {
-                    const out = await api.output('mp4');
-                    if (!out || !shortSrc) return;
-                    await p.onRunJob('shorts_export_pro', { source: shortSrc.path, subtitles: shortSrt?.path, start: row.start, end: row.end, preset: shortPreset, focus: shortFocus, brandTitle: p.project.title || 'منارة', output: out }, (r) => p.onIngestRendered(r, `Short ${idx + 1}`));
+                    const output = await api.output('mp4');
+                    if (!output) return;
+                    await p.onRunJob('render_viral_scene', {
+                      templateId: viralTpl,
+                      width: 1080,
+                      height: 1920,
+                      fps: 30,
+                      duration: 3.8,
+                      output,
+                      props: { badge: viralBadge, title: viralTitle, subtitle: viralSub, metric: viralMetric },
+                    }, (r) => p.onIngestRendered(r, 'Viral GSAP Scene'));
                   }}
                 >
-                  Export Animated Arabic Short
+                  Render 9:16 Scene
                 </button>
               </div>
-            ))}
-          </div>
+              <button
+                className="action-accent wide"
+                disabled={p.busy}
+                onClick={async () => {
+                  const output = await api.output('mp4');
+                  if (!output) return;
+                  await p.onRunJob('produce_viral_reel', {
+                    output,
+                    width: 1080,
+                    height: 1920,
+                    fps: 30,
+                    captionStyle: viralCapStyle,
+                    transitions: ['zoom_punch', 'whip_pan_left', 'rgb_glitch'],
+                    musicBed: viralMusicBed,
+                    musicVolume: 0.15,
+                    autoSfx: viralAutoSfx,
+                    filmGrain: viralGrain,
+                    captions: [
+                      { start: 0.25, end: 3.2, text: viralTitle },
+                      { start: 3.5, end: 6.5, text: viralSub },
+                      { start: 6.8, end: 9.8, text: 'طبّق هذه الخطوات اليوم مع منصة منارة' },
+                    ],
+                    scenes: [
+                      { templateId: viralTpl, duration: 3.5, props: { badge: viralBadge, title: viralTitle, subtitle: viralSub, metric: viralMetric } },
+                      { templateId: 'reels-split-compare', duration: 3.5, props: { badge: 'الفرق الذهبي', title: 'لا تسأل.. بل علّق!', subtitle: 'أقوى قاعدة في تنمية اللغة' } },
+                      { templateId: 'reels-big-stat', duration: 3.5, props: { badge: 'نتيجة مثبتة', title: 'تقدّم ملحوظ خلال ١٢ أسبوعاً', metric: viralMetric } },
+                    ],
+                  }, (r) => p.onIngestRendered(r, 'Viral Pro Reel'));
+                }}
+              >
+                <Play size={13} /> Produce Full 3-Scene Viral Reel (Transitions + SFX + Word Captions)
+              </button>
+            </div>
+
+            <div className="card-section">
+              <div className="sec-title"><Scissors size={13} /> Long Video → Vertical Shorts Clipper</div>
+              <div className="row-2">
+                <button disabled={p.busy} onClick={async () => { const a = await pickOne('video'); if (a) setShortSrc(a); }}>Long Video {shortSrc ? '✓' : ''}</button>
+                <button disabled={p.busy} onClick={async () => { const a = await pickOne('srt'); if (a) setShortSrt(a); }}>Matching SRT {shortSrt ? '✓' : ''}</button>
+              </div>
+              <div className="row-2">
+                <label>Aspect Ratio
+                  <select value={shortPreset} onChange={(e) => setShortPreset(e.target.value as any)}>
+                    <option value="portrait">9:16 Reels / Shorts</option>
+                    <option value="square">1:1 Square</option>
+                    <option value="social_4_5">4:5 Feed</option>
+                  </select>
+                </label>
+                <label>Reframe Focus ({shortFocus})<input type="range" min="0" max="1" step="0.05" value={shortFocus} onChange={(e) => setShortFocus(+e.target.value)} /></label>
+              </div>
+              <button className="action-primary wide" disabled={p.busy || !shortSrc || !shortSrt} onClick={() => void p.onRunJob('shorts_candidates', { source: shortSrc!.path, subtitles: shortSrt!.path }, (r) => setShortRows(r || []))}>
+                Extract Hook & Highlight Candidates
+              </button>
+              {shortRows.map((row, idx) => (
+                <div key={idx} className="mini-card">
+                  <strong>{row.start}s – {row.end}s (Score {row.score})</strong>
+                  <small>{row.preview}</small>
+                  <button
+                    disabled={p.busy}
+                    onClick={async () => {
+                      const out = await api.output('mp4');
+                      if (!out || !shortSrc) return;
+                      await p.onRunJob('shorts_export_pro', { source: shortSrc.path, subtitles: shortSrt?.path, start: row.start, end: row.end, preset: shortPreset, focus: shortFocus, brandTitle: p.project.title || 'منارة', output: out }, (r) => p.onIngestRendered(r, `Short ${idx + 1}`));
+                    }}
+                  >
+                    Export Animated Arabic Short
+                  </button>
+                </div>
+              ))}
+            </div>
+          </>
         )}
 
         {/* 10. RENDERING & SELF-IMPROVING QUALITY ENGINE */}

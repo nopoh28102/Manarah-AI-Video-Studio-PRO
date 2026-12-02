@@ -5,6 +5,7 @@ import { readFile, writeFile, mkdir, stat, readdir, unlink } from 'node:fs/promi
 import { readFileSync, writeFileSync, renameSync, mkdirSync, unlinkSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { localMediaResponse } from './local-media.mjs';
+import { renderHtmlSceneOffscreen } from './motion-renderer';
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'studio-media', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
@@ -87,6 +88,8 @@ const operations = new Set([
   'hardware_profile', 'engine_manager', 'engine_custom_path', 'vmaf_measure',
   'audio_master_pro', 'self_improve_quality', 'vfx_pro',
   'character_pro_save', 'character_pro_list', 'character_animate_pro',
+  // Viral Reels Engine, SFX Library & Auto Sound Design
+  'sfx_catalog', 'auto_sfx', 'viral_catalog', 'viral_scene_html', 'viral_reel_assemble',
 ]);
 
 const mediaKeys = [
@@ -186,6 +189,7 @@ function worker(op: string, data: any) {
           ? path.join(root, 'setup-engines.ps1')
           : path.join(app.getAppPath(), 'build', 'setup-engines.ps1'),
         MANARAH_STT_RUNNER: path.join(root, 'stt_runner.py'),
+        MANARAH_ASSETS: app.isPackaged ? path.join(process.resourcesPath, 'assets') : path.join(app.getAppPath(), 'assets'),
         PYTHONUTF8: '1',
         MANARAH_DB: path.join(app.getPath('userData'), 'projects.sqlite'),
       },
@@ -361,6 +365,87 @@ async function generateManagedProxy(sourcePath: string, encoder = 'libx264') {
   return worker('proxy_generate', { source: sourcePath, output, height: 360, encoder });
 }
 
+async function handleRenderViralScene(data: any) {
+  const output = String(data?.output || '');
+  if (!output || !authorized(output)) throw Error('Select output path through native dialog first');
+  const width = Number(data?.width) || 1080;
+  const height = Number(data?.height) || 1920;
+  const fps = Number(data?.fps) || 30;
+  const duration = Number(data?.duration) || 4;
+  const emit = (text: string) => win?.webContents.send('job:progress', { id: 'viral', op: 'render_viral_scene', text });
+  let html = typeof data?.html === 'string' && data.html.trim() ? data.html : '';
+  if (!html) {
+    const built: any = await worker('viral_scene_html', {
+      templateId: data?.templateId || 'reels-hook-punch',
+      props: data?.props || {},
+      width,
+      height,
+      duration,
+    });
+    html = built.html;
+  }
+  emit('Launching Sandboxed Chromium GSAP Offscreen Renderer...');
+  const res = await renderHtmlSceneOffscreen({ html, width, height, fps, duration, outputPath: output, onProgress: emit });
+  return { ...res, renderer: 'electron-chromium-gsap-offscreen', media: register(output) };
+}
+
+async function handleProduceViralReel(data: any) {
+  const output = String(data?.output || '');
+  if (!output || !authorized(output)) throw Error('Select output path through native dialog first');
+  const scenes = Array.isArray(data?.scenes) && data.scenes.length ? data.scenes : [];
+  if (!scenes.length) throw Error('Provide at least one Reels scene');
+  const width = Number(data?.width) || 1080;
+  const height = Number(data?.height) || 1920;
+  const fps = Number(data?.fps) || 30;
+  const emit = (text: string) => win?.webContents.send('job:progress', { id: 'viral-reel', op: 'produce_viral_reel', text });
+
+  const stageDir = path.join(app.getPath('userData'), 'viral-stage-' + Date.now());
+  await mkdir(stageDir, { recursive: true });
+  const renderedPaths: string[] = [];
+
+  for (let i = 0; i < scenes.length; i++) {
+    const sc = scenes[i];
+    const dur = Number(sc.duration) || 3.5;
+    emit(`Scene ${i + 1}/${scenes.length}: Generating GSAP + Cairo Arabic Motion Scene`);
+    const built: any = await worker('viral_scene_html', {
+      templateId: sc.templateId || 'reels-hook-punch',
+      props: sc.props || {},
+      width,
+      height,
+      duration: dur,
+    });
+    const sceneOut = path.join(stageDir, `scene_${i + 1}.mp4`);
+    allowed.add(sceneOut);
+    await renderHtmlSceneOffscreen({
+      html: built.html,
+      width,
+      height,
+      fps,
+      duration: dur,
+      outputPath: sceneOut,
+      onProgress: (m) => emit(`Scene ${i + 1}/${scenes.length} — ${m}`),
+    });
+    renderedPaths.push(sceneOut);
+  }
+
+  emit('Assembling Viral Transitions, Word-by-Word Arabic Captions & Auto Sound Design SFX...');
+  const assembled: any = await worker('viral_reel_assemble', {
+    scenes: renderedPaths,
+    output,
+    captions: data?.captions || [],
+    captionStyle: data?.captionStyle || 'hormozi-gold',
+    transitions: data?.transitions || ['zoom_punch', 'whip_pan_left', 'rgb_glitch', 'flash_burn'],
+    musicBed: data?.musicBed ?? 'ambient_reels_beat',
+    musicVolume: data?.musicVolume ?? 0.14,
+    autoSfx: data?.autoSfx !== false,
+    filmGrain: data?.filmGrain !== false,
+    width,
+    height,
+    fps,
+  });
+  return { ...assembled, renderer: 'electron-chromium-gsap-viral-reels', media: register(output) };
+}
+
 function setup() {
   protocol.handle('studio-media', (req) => {
     const u = new URL(req.url);
@@ -423,6 +508,8 @@ function setup() {
   ipcMain.handle('run', async (_, op, data) => {
     if (op === 'preview') return cachedPreview(data.project);
     if (op === 'proxy_auto') return generateManagedProxy(data.source, data.encoder || 'libx264');
+    if (op === 'render_viral_scene') return handleRenderViralScene(data);
+    if (op === 'produce_viral_reel') return handleProduceViralReel(data);
     return worker(op, data);
   });
 
@@ -578,9 +665,48 @@ async function mediaSmoke(w: BrowserWindow) {
   console.log('PACKAGED MEDIA SMOKE PASSED');
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   loadLocalState();
   setup();
+  if (process.argv.includes('--render-viral-demo')) {
+    try {
+      const idx = process.argv.indexOf('--render-viral-demo');
+      const outPath = path.resolve(process.argv[idx + 1] || 'demos/manarah-viral-reel-gsap-pro.mp4');
+      await mkdir(path.dirname(outPath), { recursive: true });
+      if (existsSync(outPath)) await unlink(outPath);
+      allowed.add(outPath);
+      const res = await handleProduceViralReel({
+        output: outPath,
+        width: 720,
+        height: 1280,
+        fps: 30,
+        captionStyle: 'hormozi-gold',
+        transitions: ['zoom_punch', 'whip_pan_left', 'rgb_glitch'],
+        musicBed: 'ambient_reels_beat',
+        musicVolume: 0.16,
+        autoSfx: true,
+        filmGrain: true,
+        captions: [
+          { start: 0.25, end: 2.8, text: '٣ أخطاء يومية تؤخر نطق طفلك' },
+          { start: 3.1, end: 5.8, text: 'انزل لمستوى نظره وتكلم ببطء ووضوح' },
+          { start: 6.1, end: 8.8, text: '٨٩ بالمائة تحسن ملحوظ خلال ١٢ أسبوعاً' },
+        ],
+        scenes: [
+          { templateId: 'reels-hook-punch', duration: 3.0, props: { badge: 'انتبه لهذه المعلومة!', title: '٣ أخطاء تؤخّر نطق طفلك', subtitle: 'الحل العملي خلال ثوانٍ — منصة منارة', items: ['تجنّب الأسئلة السريعة', 'انتظر ٥ ثوانٍ للاستجابة'] } },
+          { templateId: 'reels-split-compare', duration: 3.2, props: { badge: 'الفرق الذهبي', title: 'لا تسأل.. بل علّق!', subtitle: 'أقوى قاعدة في التخاطب الحديث', items: ['❌ ما هذا؟ قل سيارة بسرعة!', '✅ واو! سيارة حمراء سريعة!'] } },
+          { templateId: 'reels-big-stat', duration: 3.2, props: { badge: 'نتيجة مثبتة', title: 'تقدّم ملحوظ خلال ١٢ أسبوعاً', subtitle: '١٥ دقيقة يومياً تصنع فرقاً حقيقياً', metric: '89%' } },
+        ],
+      });
+      console.log('VIRAL_DEMO_OK:', JSON.stringify({ output: res.output, width: res.width, height: res.height, duration: res.duration, sfxEvents: res.sfxEvents, decoded: res.review?.decoded }));
+      writeFileSync(outPath + '.log', JSON.stringify({ ok: true, output: res.output, width: res.width, height: res.height, duration: res.duration, sfxEvents: res.sfxEvents, decoded: res.review?.decoded }, null, 2));
+      app.exit(0);
+    } catch (e: any) {
+      console.error('VIRAL_DEMO_FAIL:', e);
+      try { writeFileSync(path.resolve('demos/viral-demo-error.log'), String(e?.stack || e)); } catch {}
+      app.exit(1);
+    }
+    return;
+  }
   create();
   if (process.argv.includes('--smoke-test') || process.argv.includes('--media-smoke-test')) {
     const w = win!;
@@ -615,5 +741,5 @@ app.on('before-quit', () => {
 });
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  if (!process.argv.includes('--render-viral-demo') && process.platform !== 'darwin') app.quit();
 });
