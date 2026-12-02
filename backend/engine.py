@@ -117,7 +117,7 @@ def render(project, output, progress=lambda s:None):
             if project.get('grade'): vf+=',eq=contrast=1.05:saturation=1.08:brightness=0.01'
             args=['-ss',str(a),'-i',str(p)]
             if not audio: args+=['-f','lavfi','-i','anullsrc=r=48000:cl=stereo']
-            af='aresample=48000,apad'
+            af='aresample=48000,apad' if not audio else 'aresample=48000:async=1:first_pts=0'
             if audio and project.get('clean_audio',True): af='highpass=f=70,lowpass=f=14000,afftdn=nf=-25,acompressor=threshold=0.125:ratio=2.5,'+af
             ff(args+['-t',str(b-a),'-map','0:v:0','-map','0:a:0' if audio else '1:a:0','-vf',vf,'-af',af,'-c:v','libx264','-preset','veryfast','-crf','20','-pix_fmt','yuv420p','-threads','2','-c:a','aac','-ar','48000','-ac','2',name],tmp)
         (tmp/'concat.txt').write_text(''.join(f"file '{n}'\n" for n in names),encoding='utf-8')

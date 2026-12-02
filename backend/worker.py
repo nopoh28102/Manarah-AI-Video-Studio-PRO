@@ -1,5 +1,8 @@
 """JSON-only worker for Electron. All paths selected by main process; no GUI."""
 import sys,json,os,sqlite3,time,traceback
+if hasattr(sys.stdin,'reconfigure'): sys.stdin.reconfigure(encoding='utf-8',errors='replace')
+if hasattr(sys.stdout,'reconfigure'): sys.stdout.reconfigure(encoding='utf-8',errors='replace')
+if hasattr(sys.stderr,'reconfigure'): sys.stderr.reconfigure(encoding='utf-8',errors='replace')
 from pathlib import Path
 from engine import video_info,probe,duration,apply_plan
 from motion import create_motion
@@ -11,7 +14,7 @@ from artistic_review import review_loop
 from engine_registry import readiness
 from neural_character import generate_mesh,muse_lipsync,render_mesh
 from ai_production import semantic_context,team_plan,quality_repair
-from manarah_projects import save_version,list_versions,get_version,write_manifest,read_manifest
+from manarah_projects import save_version,list_versions,get_version,write_manifest,read_manifest,detect_missing_media,relink_media
 from manarah_shorts import candidates,export_short
 from manarah_stt import status as speech_status,install_speech
 from manarah_mastering import measure_audio,mastering,encoder_inventory,transcode_hardware
@@ -20,6 +23,27 @@ from character_studio import animate_character,generate_character,validate_image
 from storyboard import draft,produce
 from manarah_workflow import template,preview,prepare,batch,from_script
 from advanced import setup_engines,eleven_login,eleven_cli_voice,neural,install,extended_inventory
+from timeline_bridge import (
+    migrate_to_v2,render_v2,extract_waveform,extract_thumbnails,generate_proxy,
+    export_otio,import_otio,AUDIO_PLATFORM_PRESETS,
+)
+from motion_studio import (
+    list_templates,hyperframes_create_project,hyperframes_list_projects,
+    hyperframes_load_project,hyperframes_update_project,hyperframes_render_project,
+    hyperframes_ai_generate,remotion_inspect,remotion_render_with_props,
+)
+from orchestrator import (
+    AGENT_ROLES_12,provider_capabilities,run_12_agent_studio,list_agent_sessions,one_prompt_produce,
+)
+from intelligence_pro import (
+    brand_kit_list,brand_kit_save,semantic_analyze_pro,
+    analyze_reference_style,list_style_profiles,export_short_pro,
+)
+from pro_engines import (
+    hardware_profile,engine_manager_status,set_custom_engine_path,measure_vmaf,
+    master_audio_configurable,self_improve_quality_loop,vfx_process_pro,
+    character_pro_save,character_pro_list,animate_character_pro,
+)
 
 def progress(s): print(s,file=sys.stderr,flush=True)
 def db():
@@ -30,6 +54,48 @@ def db():
 def execute(op,d):
     if op=='probe':
         x=probe(d['path']);return {'duration':duration(x),'streams':x['streams']}
+    # Universal Timeline Bridge v2 & OTIO
+    if op=='render_v2':return render_v2(d['project'],d['output'],d.get('encoder','libx264'),progress)
+    if op=='waveform':return extract_waveform(d['path'],int(d.get('bins',180)))
+    if op=='thumbnails':return extract_thumbnails(d['path'],int(d.get('count',6)),int(d.get('width',144)))
+    if op=='proxy_generate':return generate_proxy(d['source'],d['output'],int(d.get('height',360)),d.get('encoder','libx264'),progress)
+    if op=='otio_export':return export_otio(d['project'],d['output'])
+    if op=='otio_import':return import_otio(d['path'])
+    if op=='project_missing_media':return detect_missing_media(d['project'])
+    if op=='project_relink':return relink_media(d['project'],d['mapping'])
+    # HyperFrames, Remotion & Motion Graphics Library
+    if op=='motion_templates':return list_templates()
+    if op=='hf_create':return hyperframes_create_project(d.get('name','Motion'),d.get('templateId','educational-explainer'),d.get('props'),d.get('duration'),d.get('preset','landscape'))
+    if op=='hf_list':return hyperframes_list_projects()
+    if op=='hf_load':return hyperframes_load_project(d['folder'])
+    if op=='hf_update':return hyperframes_update_project(d['folder'],d.get('props'),d.get('html'),d.get('duration'),d.get('preset'))
+    if op=='hf_render':return hyperframes_render_project(d['folder'],d['output'],progress)
+    if op=='hf_ai_generate':return hyperframes_ai_generate(d['brief'],d.get('provider','codex'),d.get('model',''),d.get('preset','landscape'),float(d.get('duration',6.0)))
+    if op=='remotion_inspect':return remotion_inspect(d['folder'])
+    if op=='remotion_props_render':return remotion_render_with_props(d['folder'],d['entry'],d['composition'],d['output'],d.get('props'),progress)
+    # AI Orchestrator, 12-Agent Studio & One-Prompt Video
+    if op=='provider_caps':return provider_capabilities()
+    if op=='agents_12_run':return run_12_agent_studio(d['brief'],d.get('provider','local-deterministic'),d.get('model',''),d.get('project'),bool(d.get('localOnly',False)),progress)
+    if op=='agents_sessions':return list_agent_sessions()
+    if op=='one_prompt_produce':return one_prompt_produce(d['blueprint'],d['output'],d.get('preset'),d.get('brandKit'),d.get('voice',''),progress)
+    # Semantic Pro, Style Profiles, Brand Kits, Shorts Pro
+    if op=='semantic_pro':return semantic_analyze_pro(d['project'],bool(d.get('therapySafe',True)),d.get('vision',''),bool(d.get('speech',False)),progress)
+    if op=='style_analyze':return analyze_reference_style(d['path'],d.get('name',''),bool(d.get('save',True)))
+    if op=='style_list':return list_style_profiles()
+    if op=='brand_kit_list':return brand_kit_list()
+    if op=='brand_kit_save':return brand_kit_save(d['kit'])
+    if op=='shorts_export_pro':return export_short_pro(d['source'],d.get('subtitles'),d['start'],d['end'],d['output'],d.get('preset','portrait'),d.get('fit','cover'),float(d.get('focus',.5)),d.get('brandTitle',''),progress)
+    # Hardware Profiler, Smart Engine Manager, VMAF, VFX Pro & Character Pro
+    if op=='hardware_profile':return hardware_profile(bool(d.get('probeEncoders',True)),progress)
+    if op=='engine_manager':return engine_manager_status()
+    if op=='engine_custom_path':return set_custom_engine_path(d['engineId'],d.get('path',''))
+    if op=='vmaf_measure':return measure_vmaf(d['distorted'],d['reference'])
+    if op=='audio_master_pro':return master_audio_configurable(d['source'],d['output'],d.get('platformPreset','broadcast'),d.get('targetLufs'),d.get('truePeak'),d.get('lra'),progress)
+    if op=='self_improve_quality':return self_improve_quality_loop(d['project'],d['output'],d.get('platformPreset','youtube'),int(d.get('maxRepairs',1)),d.get('encoder','libx264'),progress)
+    if op=='vfx_pro':return vfx_process_pro(d['source'],d['output'],d['operation'],d.get('params'),progress)
+    if op=='character_pro_save':return character_pro_save(d['profile'])
+    if op=='character_pro_list':return character_pro_list()
+    if op=='character_animate_pro':return animate_character_pro(d['reference'],d['expression'],d['audio'],d['output'],d.get('preset','landscape'),float(d.get('threshold',.035)),d.get('bgColor','#122031'),d.get('subtitle',''),progress)
     if op=='character_animate':return animate_character(d['reference'],d['expression'],d['audio'],d['output'],d.get('preset','landscape'),d.get('threshold',.035),progress)
     if op=='character_generate':return generate_character(d['reference'],d['workflow'],d['prompt'],d['output'],int(d.get('port',8188)),progress)
     if op=='captions_read':return read_srt(d['path'])

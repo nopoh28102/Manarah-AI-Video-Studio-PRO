@@ -1,4 +1,4 @@
-param([switch]$CoreOnly,[switch]$DetectOnly,[switch]$IncludeTools)
+﻿param([switch]$CoreOnly,[switch]$DetectOnly,[switch]$IncludeTools)
 $ErrorActionPreference='Continue'
 $ProgressPreference='SilentlyContinue'
 $logDir=Join-Path $env:LOCALAPPDATA 'ManarahStudio\setup'
@@ -11,7 +11,17 @@ function Refresh-Path {
 function Test-Engine($engine) {
     if ($engine.Name -eq 'Python') {
         $py=Get-Command py.exe -ErrorAction SilentlyContinue
-        if ($py) { & $py.Source -3.12 -c "import sys; assert sys.version_info[:2]==(3,12)" 2>$null | Out-Null; if ($LASTEXITCODE -eq 0) { return $true } }
+        if ($py) {
+            foreach ($ver in @('-3.12','-3.13','-3.11','-3.14')) {
+                & $py.Source $ver -c "import sys; assert sys.version_info>=(3,10)" 2>$null | Out-Null
+                if ($LASTEXITCODE -eq 0) { return $true }
+            }
+        }
+        $p=Get-Command python.exe -ErrorAction SilentlyContinue
+        if ($p) {
+            & $p.Source -c "import sys; assert sys.version_info>=(3,10)" 2>$null | Out-Null
+            if ($LASTEXITCODE -eq 0) { return $true }
+        }
         return $false
     }
     if ($engine.Name -eq 'FFmpeg') {

@@ -22,9 +22,19 @@ def install_speech(progress=lambda s:None):
     root=env_root();root.mkdir(parents=True,exist_ok=True);py=python_path()
     if not py.exists():
         launcher=shutil.which('py') if os.name=='nt' else shutil.which('python3')
-        if not launcher:raise RuntimeError('Install Python 3.12 first using the engine manager and restart Studio')
+        py_cmd=None
+        if os.name=='nt' and launcher:
+            for ver in ('-3.12','-3.13','-3.11','-3.14'):
+                try:
+                    run([launcher,ver,'-c','import sys; assert sys.version_info>=(3,10)'],timeout=15)
+                    py_cmd=[launcher,ver]; break
+                except Exception: pass
+        if not py_cmd:
+            fallback=shutil.which('python') or shutil.which('python3')
+            if not fallback:raise RuntimeError('Install Python 3.10+ first using the engine manager and restart Studio')
+            py_cmd=[fallback]
         progress('Creating isolated local speech runtime')
-        run([launcher,*(['-3.12'] if os.name=='nt' else []),'-m','venv',str(root/'venv')],timeout=300)
+        run([*py_cmd,'-m','venv',str(root/'venv')],timeout=300)
     progress('Installing faster-whisper in isolated runtime from PyPI')
     run([str(py),'-m','pip','--disable-pip-version-check','install','--index-url','https://pypi.org/simple','faster-whisper==1.2.1'],timeout=1800)
     result=status()
