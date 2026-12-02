@@ -37,3 +37,14 @@ class DirectorTests(unittest.TestCase):
             self.assertEqual(r['project']['layers'][0]['start'],1)
             self.assertEqual(src.read_bytes(),original)
             self.assertEqual(r['project']['clips'][0]['path'],str(src))
+
+    def test_credentials_scoped(self):
+        from executive_director import scoped_keys
+        with patch.dict(os.environ,{'PIXABAY_API_KEY':'private','ELEVENLABS_API_KEY':'voice'}):
+            with scoped_keys(('PIXABAY_API_KEY',),{'PIXABAY_API_KEY':'private'}):
+                self.assertEqual(os.environ['PIXABAY_API_KEY'],'private')
+                self.assertNotIn('ELEVENLABS_API_KEY',os.environ)
+            self.assertEqual(os.environ['ELEVENLABS_API_KEY'],'voice')
+    def test_creative_invalid_model(self):
+        from director_creative import validate_model
+        with self.assertRaises(ValueError):validate_model('example-cloud')

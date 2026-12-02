@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from captions import read_srt, save_srt, project_captions
 from engine import validate, speech_ranges, probe, duration
@@ -22,8 +23,27 @@ from visual_stock import download as commons_import
 from scientific_review import review_batch
 from timeline_bridge import migrate_to_v2, timeline_total_duration, EXTENDED_PRESETS
 from visual_explainer import plan_cues, clean
+from production import new_output, finalize, render_blender, comfy_generate
+from motion_studio import remotion_render_with_props
+from neural_character import render_mesh, muse_lipsync
+from pro_engines import animate_character_pro
+from director_creative import validate_model, compare, grade_alternative
 
-ROUTES=('auto','motion','manim-2d','manim-network','manim-orbit','opus-title','local-media','stock')
+ROUTES=('auto','motion','manim-2d','manim-network','manim-orbit','opus-title','local-media','stock','remotion','blender','mesh-3d','comfy','character-2d','musetalk')
+KEYS=('PIXABAY_API_KEY','PEXELS_API_KEY','ELEVENLABS_API_KEY')
+@contextmanager
+def scoped_keys(keys,values):
+    previous={k:os.environ.get(k) for k in KEYS}
+    try:
+        for k in KEYS: os.environ.pop(k,None)
+        for k in keys:
+            if values.get(k): os.environ[k]=values[k]
+        yield
+    finally:
+        for k in KEYS:
+            os.environ.pop(k,None)
+            if previous[k] is not None:os.environ[k]=previous[k]
+
 def root():
     p=motion_workspace_root()/('director-'+uuid.uuid4().hex)
     p.mkdir(parents=True)
@@ -103,7 +123,7 @@ def choose_route(scene,manim_ready,opus_ready):
     if manim_ready and scene.get('templateId')=='scientific-diagram' and scene.get('items') and scene['duration']>=3: return 'manim-2d'
     return 'motion'
 
-def _visual(scene,seconds,preset,stage,progress):
+def _visual(scene,seconds,preset,stage,progress,keys=None,character=None,audio=None):
     route=choose_route(scene,manim_status()['installed'],False)
     title=clean(scene.get('title'),80)
     items=scene.get('items',[])
@@ -123,12 +143,37 @@ def _visual(scene,seconds,preset,stage,progress):
         if not any(x.get('codec_type')=='video' for x in info['streams']): raise ValueError('Selected asset is not visual media')
         still=src.suffix.lower() in ('.jpg','.jpeg','.png','.webp','.bmp')
         return {'output':str(src),'duration':seconds if still else duration(info),'renderer':'local-media','kind':'image' if still else 'overlay'}
+    if route in ('remotion','blender','mesh-3d','comfy','character-2d','musetalk'):
+        out=stage/('external-'+uuid.uuid4().hex+'.mp4')
+        if route=='remotion':
+            r=remotion_render_with_props(scene['folder'],scene['entry'],scene['composition'],out,{'title':title,'items':items},progress)
+        elif route=='blender':
+            r=render_blender(scene['source'],out)
+        elif route=='mesh-3d':
+            r=render_mesh(scene['source'],out,progress)
+        elif route=='comfy':
+            # Only substitute a literal prompt token inside an explicitly selected trusted local graph.
+            from storyboard import graph_with_prompt
+            graph=json.loads(Path(scene['workflow']).read_text(encoding='utf-8'))
+            path=stage/('graph-'+uuid.uuid4().hex+'.json')
+            path.write_text(json.dumps(graph_with_prompt(graph,title+' — '+'; '.join(items)),ensure_ascii=False),encoding='utf-8')
+            r=comfy_generate(path,out,progress=progress)
+        elif route=='character-2d':
+            if not audio:raise ValueError('Character scenes require approved dialogue audio or generated narration')
+            c=character or {}
+            r=animate_character_pro(c['reference'],c['expression'],audio,out,preset if preset in ('landscape','portrait','square','uhd','draft') else 'landscape',progress=progress)
+        else:
+            if not audio:raise ValueError('MuseTalk requires approved dialogue audio or generated narration')
+            c=character or {}
+            r=muse_lipsync(c['reference'],audio,c['folder'],c['executable'],out,progress)
+        return {**r,'renderer':route}
     if route=='stock':
         asset=scene.get('stock',{})
         if asset.get('provider')=='commons':
             result=commons_import(asset['id'],0,seconds,progress=progress)
         else:
-            result=commercial_import(asset['provider'],asset['kind'],asset['query'],asset['id'],0,seconds,progress)
+            with scoped_keys(('PIXABAY_API_KEY','PEXELS_API_KEY'),keys or {}):
+                result=commercial_import(asset['provider'],asset['kind'],asset['query'],asset['id'],0,seconds,progress)
         return {**result['scenes'][0],'renderer':asset['provider']}
     if route.startswith('manim-'):
         modes={'manim-2d':'process-2d','manim-network':'network-3d','manim-orbit':'orbit-3d'}
@@ -153,10 +198,21 @@ def _add_sound(p,stage,events,bed,progress):
         length=min(duration(probe(dst)),total-t)
         if length>=.1:p['layers'].append({'kind':'audio','path':str(dst),'start':t,'duration':length,'volume':.12,'trackId':'trk-audio-1'})
 
-def execute(plan,output,voice='',music=False,sfx=False,full_frame=False,encoder='libx264',science=False,science_provider='local-deterministic',progress=lambda s:None):
+def execute(plan,output,voice='',music=False,sfx=False,full_frame=False,encoder='libx264',science=False,science_provider='local-deterministic',progress=lambda s:None,creative_model='',character=None):
+    keys={k:os.environ.get(k) for k in KEYS}
+    with scoped_keys((),keys):
+        return _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_provider,progress,creative_model,character,keys)
+
+def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_provider,progress,creative_model,character,keys):
+    output=new_output(output)
+    if creative_model:validate_model(creative_model)
     if plan.get('mode') not in ('idea','raw'): raise ValueError('Invalid director mode')
     scenes=[s for s in plan.get('scenes',[]) if s.get('selected',True)]
     if len(scenes)>24: raise ValueError('Too many scenes')
+    ids=[(s.get('stock',{}).get('provider'),s.get('stock',{}).get('kind'),s.get('stock',{}).get('id')) for s in scenes if s.get('route')=='stock']
+    if len(ids)!=len(set(ids)):raise ValueError('Select each stock asset only once; reuse downloaded local assets instead')
+    if plan.get('mode')=='raw' and any(s.get('route') in ('character-2d','musetalk') for s in scenes):
+        raise ValueError('Character dialogue routes are available in idea mode only')
     p=migrate_to_v2(plan['project']); preset=p['preset']
     if preset not in EXTENDED_PRESETS: raise ValueError('Invalid preset')
     stage=root(); decisions=[]; events=[]; cues=[]; notes=[]
@@ -172,6 +228,7 @@ def execute(plan,output,voice='',music=False,sfx=False,full_frame=False,encoder=
         if not scenes: raise ValueError('Select at least one scene')
         p['clips']=[];p['layers']=[];p.pop('subtitles',None)
     total=timeline_total_duration(p)
+    creative_attempts=0
     for i,s in enumerate(scenes):
         seconds=float(s['duration'])
         if not math.isfinite(seconds) or not 2<=seconds<=15: raise ValueError('Invalid director scene duration')
@@ -185,16 +242,32 @@ def execute(plan,output,voice='',music=False,sfx=False,full_frame=False,encoder=
             from providers import eleven_voice
             from advanced import eleven_cli_voice
             audio=stage/('voice-'+str(i)+'.mp3')
-            (eleven_voice if os.environ.get('ELEVENLABS_API_KEY') else eleven_cli_voice)(narration,voice,audio)
+            with scoped_keys(('ELEVENLABS_API_KEY',),keys):
+                (eleven_voice if os.environ.get('ELEVENLABS_API_KEY') else eleven_cli_voice)(narration,voice,audio)
             seconds=max(seconds,duration(probe(audio))+.15)
             if seconds>60: raise ValueError('Narration exceeds 60 seconds; shorten the scene')
         requested=s.get('route','auto')
+        if plan['mode']=='idea' and not audio and requested in ('character-2d','musetalk') and s.get('audio'):
+            audio=Path(s['audio']).resolve(strict=True)
+            seconds=max(seconds,duration(probe(audio))+.15)
+            if seconds>60:raise ValueError('Dialogue audio exceeds scene limit')
         try:
-            v=_visual(s,seconds,preset,stage,progress)
+            v=_visual(s,seconds,preset,stage,progress,keys,character,audio)
         except Exception as e:
             if requested not in ('auto','manim-2d','manim-network','manim-orbit','opus-title'): raise
             log('visual-fallback',scene=i,requested=requested,reason=type(e).__name__)
             v=_visual({**s,'route':'motion'},seconds,preset,stage,progress)
+        # At most two alternative renders per job, never rerun a paid or external generative engine.
+        if creative_model and creative_attempts<2 and requested in ('auto','motion') and v.get('engineMetadata',{}).get('engine')=='hyperframes':
+            creative_attempts+=1
+            try:
+                alt_id='infographic-steps' if s.get('templateId')!='infographic-steps' else 'educational-explainer'
+                alt=_visual({**s,'route':'motion','templateId':alt_id},seconds,preset,stage,progress)
+                if abs(alt['duration']-v['duration'])<=.15:
+                    rating=compare(v['output'],alt['output'],plan.get('brief',''),creative_model)
+                    log('scene-comparison',scene=i,**rating)
+                    if rating['choice']=='after':v=alt
+            except Exception as exc:log('scene-comparison',scene=i,choice='before',reason=type(exc).__name__,humanApprovalRequired=True)
         actual=float(v['duration'])
         if not math.isfinite(actual) or actual<.15: raise RuntimeError('Invalid generated duration')
         # For idea, image and short stock assets are supporting overlays over a full-length original motion base.
@@ -226,7 +299,23 @@ def execute(plan,output,voice='',music=False,sfx=False,full_frame=False,encoder=
     p=migrate_to_v2(p)
     # Keep project editable; quality loop may select a post-render audio correction, reported explicitly.
     progress('Director: assemble timeline, render, measure and repair')
-    r=self_improve_quality_loop(p,output,'youtube',1,encoder,progress)
+    if creative_model:
+        base=stage/'candidate-before.mp4'
+        r=self_improve_quality_loop(p,base,'youtube',1,encoder,progress)
+        selected=base
+        try:
+            candidate=grade_alternative(p,base,plan.get('brief',''),creative_model)
+            if candidate:
+                after=stage/'candidate-after.mp4'
+                alt=self_improve_quality_loop(candidate,after,'youtube',1,encoder,progress)
+                if abs(alt['duration']-r['duration'])<=.15:
+                    rating=compare(base,after,plan.get('brief',''),creative_model)
+                    log('final-comparison',**rating)
+                    if rating['choice']=='after':p=candidate;r=alt;selected=after
+        except Exception as exc:log('final-comparison',choice='before',reason=type(exc).__name__,humanApprovalRequired=True)
+        r={**r,**finalize(selected,output)}
+    else:
+        r=self_improve_quality_loop(p,output,'youtube',1,encoder,progress)
     log('quality',repair=r.get('repair'),issues=r.get('issuesDetected'),humanApprovalRequired=True)
     (stage/'project.json').write_text(json.dumps(p,ensure_ascii=False,indent=2),encoding='utf-8')
     return {**r,'project':p,'directorLog':decisions,'reviewRequired':True,'manifest':str(stage/'director.json'),
