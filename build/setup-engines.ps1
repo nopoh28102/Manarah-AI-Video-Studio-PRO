@@ -21,6 +21,10 @@ function Test-Engine($engine) {
         $encoders=(& $a.Source -hide_banner -encoders 2>&1 | Out-String)
         return ($filters -match '\bass\b' -and $filters -match '\bsubtitles\b' -and $encoders -match '\blibx264\b')
     }
+    if ($engine.Name -eq 'ComfyUI') {
+        try { $response=Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8188/system_stats' -TimeoutSec 2; if ($response.StatusCode -eq 200) {return $true} } catch {}
+        return $false
+    }
     return [bool](Get-Command $engine.Command -ErrorAction SilentlyContinue)
 }
 $engines=@(
@@ -29,7 +33,8 @@ $engines=@(
     @{Name='Node.js';Id='OpenJS.NodeJS.LTS';Command='node.exe';Core=$true},
     @{Name='Git';Id='Git.Git';Command='git.exe';Core=$true},
     @{Name='Blender';Id='BlenderFoundation.Blender';Command='blender.exe';Core=$false},
-    @{Name='Ollama';Id='Ollama.Ollama';Command='ollama.exe';Core=$false}
+    @{Name='Ollama';Id='Ollama.Ollama';Command='ollama.exe';Core=$false},
+    @{Name='ComfyUI';Id='Comfy.ComfyUI-Desktop';Command='';Core=$false}
 )
 Refresh-Path
 $winget=Get-Command winget.exe -ErrorAction SilentlyContinue

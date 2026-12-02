@@ -36,6 +36,8 @@ jobs:
           $tokens=$null; $errors=$null
           [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path build/setup-engines.ps1),[ref]$tokens,[ref]$errors) | Out-Null
           if ($errors.Count) { throw ($errors | Out-String) }
+          & ./build/setup-engines.ps1 -CoreOnly -DetectOnly
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency detection failed' }
       - run: npm install --no-audit --no-fund
       - run: npm test
       - run: npm run build
