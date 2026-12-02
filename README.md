@@ -6,5 +6,7 @@ Electron + React + TypeScript desktop app. Python headless media workers, SQLite
 Install Node.js 22+, Python 3.12 and a full FFmpeg build (libass/libx264) on PATH. Then npm install and npm start. Windows CI packages a headless Python worker and creates an NSIS installer EXE. FFmpeg remains an external prerequisite. Optional third-party engines/models must be installed separately. No credentials in Git.
 
 ## Integrations
-The production panel exposes local motion cards, timed overlays and audio, render/review, Claude/Codex planning, ElevenLabs key-based voice, installed HyperFrames/Remotion/Blender projects, local ComfyUI workflow, optional Ollama vision, external OpenMontage launch and WeftCut MCP tools. No claim that these external engines have passed end-to-end verification. Local speech transcription requires faster-whisper in source mode; the packaged worker excludes it. 
+The production panel exposes local motion cards, timed overlays and audio, render/review, Claude/Codex planning, ElevenLabs official CLI OAuth login or key-based voice, installed HyperFrames/Remotion/Blender projects, local ComfyUI workflow, optional Ollama vision, external OpenMontage launch and WeftCut MCP tools. No claim that these external engines have passed end-to-end verification. Local speech transcription requires faster-whisper in source mode; the packaged worker excludes it. 
 See ARCHITECTURE.md for boundaries.
+
+Windows engine manager offers explicit winget installation for FFmpeg, Node, Blender, Ollama and Git. Real-ESRGAN/RIFE/DeepFilterNet adapters accept trusted installed executables and ingest their outputs. 4K preset available. These optional integrations still require actual hardware/provider validation.

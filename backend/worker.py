@@ -7,6 +7,7 @@ from providers import eleven_voice,transcribe
 from production import inventory,process_clip,inspect_media,render_motion_project,render_blender,comfy_generate,launch_openmontage,launch_weftcut
 from intelligence import analyze,local_plan,collaborative_plan,reference_profile,render_review
 from mcp_bridge import catalog,tool_call
+from advanced import eleven_login,eleven_cli_voice,neural,install,extended_inventory
 
 def progress(s): print(s,file=sys.stderr,flush=True)
 def db():
@@ -17,7 +18,10 @@ def db():
 def execute(op,d):
     if op=='probe':
         x=probe(d['path']);return {'duration':duration(x),'streams':x['streams']}
-    if op=='inventory': return inventory()
+    if op=='inventory': return extended_inventory()
+    if op=='install': return install(d['kind'])
+    if op=='eleven_login': return eleven_login()
+    if op=='neural':return neural(d['source'],d['output'],d['executable'],d['kind'],progress)
     if op=='render': return render_review(d['project'],d['output'],progress)
     if op=='motion': return create_motion(d['scenes'],d['output'],d.get('preset','landscape'),d.get('seconds',4))
     if op=='analyze': return analyze(d['project'],d.get('model',''),progress=progress)
@@ -27,7 +31,7 @@ def execute(op,d):
     if op=='reference':return reference_profile(d['path'])
     if op=='review':return inspect_media(d['path'])
     if op=='effect':return process_clip(d['source'],d['output'],d['effect'])
-    if op=='voice':return {'output':eleven_voice(d['text'],d['voice'],d['output'])}
+    if op=='voice':return {'output':eleven_voice(d['text'],d['voice'],d['output']) if os.environ.get('ELEVENLABS_API_KEY') else eleven_cli_voice(d['text'],d['voice'],d['output'])}
     if op=='transcribe':return {'output':transcribe(d['path'],d['output'],d.get('model','small'),d.get('language','ar'))}
     if op=='comfy':return comfy_generate(d['workflow'],d['output'],int(d.get('port',8188)),progress=progress)
     if op=='blender':return render_blender(d['source'],d['output'],int(d.get('fps',30)))

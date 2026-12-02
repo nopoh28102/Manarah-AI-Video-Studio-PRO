@@ -2,7 +2,7 @@
 import json, math, os, re, shutil, subprocess, tempfile
 from pathlib import Path
 
-PRESETS={'landscape':(1920,1080),'portrait':(1080,1920),'square':(1080,1080),'draft':(640,360)}
+PRESETS={'landscape':(1920,1080),'portrait':(1080,1920),'square':(1080,1080),'draft':(640,360),'uhd':(3840,2160)}
 
 def tool(name):
     path=shutil.which(name)

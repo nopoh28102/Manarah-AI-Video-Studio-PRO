@@ -6,3 +6,5 @@
 - Integrations: optional third-party installed engines via explicit adapters; OpenMontage launched externally; WeftCut MCP manually invoked. External credentials and model setup are user-managed.
 - Installer: Electron Builder NSIS + packaged worker on Windows; separate FFmpeg installation.
 - Not complete: full interactive composite timeline/keyframes, semantic speech analysis, built-in dependency/model downloader, fully automated generation from a prompt, native character rig and lip sync, neural VFX, GPU scheduler, OAuth, automatic artistic review and repair. No external engine has been certified end-to-end. Alpha is not the complete original production vision.
+
+Optional adapters added for Real-ESRGAN NCNN, RIFE NCNN and DeepFilterNet, 4K export preset, fixed winget package installs, GPU inventory and official ElevenLabs CLI login/TTS. They require user-installed compatible engines and are not externally verified. SAM2 and character/lip sync are not built in; use manually prepared ComfyUI workflows. No model downloads or remote costs without approval.
