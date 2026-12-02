@@ -66,3 +66,25 @@ class DirectorTests(unittest.TestCase):
             dest=Path(d)/'camera.mp4'
             ff(['-f','lavfi','-i','testsrc2=s=320x240:r=24:d=2','-vf',','.join(crop_filter(clip,'draft',320,180)),'-c:v','libx264',str(dest)])
             self.assertTrue(dest.is_file())
+
+    def test_blueprint_bridge_and_opus_route(self):
+        from executive_director import plan_blueprint
+        p=plan_blueprint({'title':'test','scenes':[{'title':'intro','templateId':'intro-opener','seconds':3}]},'draft')
+        self.assertEqual(p['scenes'][0]['route'],'auto')
+        self.assertEqual(choose_route(p['scenes'][0],False,True),'opus-title')
+
+    def test_multi_engine_real_manim_motion_audio_captions(self):
+        if os.environ.get('MANARAH_TEST_MANIM')!='1':self.skipTest('Dedicated Manim runtime job')
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d,patch.dict(os.environ,{'MANARAH_DB':str(Path(d)/'db.sqlite'),'MANARAH_MOTION_RENDERER':'ffmpeg'}):
+            p=plan_idea('فكرة أولى\nفكرة ثانية','draft')
+            p['scenes'][0].update(route='motion',duration=3)
+            p['scenes'][1].update(route='manim-network',duration=3)
+            out=Path(d)/'hybrid.mp4'
+            r=execute(p,out,music=True,sfx=True)
+            self.assertTrue(r['review']['decoded'])
+            self.assertEqual(len(r['project']['clips']),2)
+            self.assertTrue(any(x.get('renderer')=='manim' for x in r['directorLog']))
+            self.assertTrue(Path(r['project']['music']).is_file())
+            self.assertTrue(any(x['kind']=='audio' for x in r['project']['layers']))
+            self.assertTrue(Path(r['project']['subtitles']).is_file())
+            self.assertGreater(r['duration'],5.7)

@@ -666,9 +666,11 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
                       try { bp = JSON.parse(blueprintJson); } catch { p.onMessage('Invalid blueprint JSON'); return; }
                       const output = await api.output('mp4');
                       if (!output) return;
-                      await p.onRunJob('one_prompt_produce', { blueprint: bp, output, preset: p.project.preset }, (res: any) => {
-                        p.onIngestRendered(res, bp.title || 'One-Prompt Video');
-                        p.onMessage(`One-Prompt Video rendered (${res.scenes?.length} editable HyperFrames scenes)`);
+                      const plan = await p.onRunJob<any>('director_blueprint', { blueprint: bp, preset: p.project.preset });
+                      if (!plan) return;
+                      await p.onRunJob('director_execute', { plan, output, encoder:'libx264' }, (res: any) => {
+                        p.onDirectorResult(res);
+                        p.onMessage('One-Prompt Video rendered through Executive Director with editable timeline');
                       });
                     }}
                   >

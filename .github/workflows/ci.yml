@@ -75,3 +75,7 @@ jobs:
       - run: python -m unittest discover -s backend -p test_visual_integrations.py -v
         env:
           MANARAH_TEST_MANIM: '1'
+
+      - run: python -m unittest discover -s backend -p test_executive_director.py -v
+        env:
+          MANARAH_TEST_MANIM: '1'

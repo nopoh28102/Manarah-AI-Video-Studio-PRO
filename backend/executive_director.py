@@ -10,7 +10,7 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 from captions import read_srt, save_srt, project_captions
-from engine import validate, speech_ranges, probe, duration
+from engine import validate, speech_ranges, probe, duration, ff
 from intelligence_pro import semantic_analyze_pro
 from manim_explainer import render as manim_render, status as manim_status
 from motion_studio import hyperframes_create_project, hyperframes_render_project, motion_workspace_root, TEMPLATE_MAP
@@ -120,7 +120,8 @@ def plan_idea(brief,preset='landscape',provider='local-deterministic',progress=l
     if provider not in ('local-deterministic','codex','claude','gemini','both'): raise ValueError('Unsupported director provider')
     if provider=='local-deterministic':
         # Do not invent educational/medical claims: use the user's supplied script verbatim.
-        chunks=[clean(t,600) for t in re.split(r'[\n]+',brief) if t.strip()]
+        chunks=[' '.join(t.split()) for t in re.split(r'[\n]+',brief) if t.strip()]
+        if any(len(t)>600 for t in chunks):raise ValueError('Each script paragraph must fit 600 characters; split long narration into scenes')
         if len(chunks)>12: raise ValueError('Split script into sections of up to 12 paragraphs')
         source=[{'title':t[:80],'narration':t,'items':[],'templateId':'educational-explainer','seconds':max(4,min(15,len(t.split())/2.3))} for t in chunks]
         decisions=[]
@@ -135,15 +136,27 @@ def plan_idea(brief,preset='landscape',provider='local-deterministic',progress=l
     return {'mode':'idea','brief':clean(brief,8000),'project':migrate_to_v2({'preset':preset,'clips':[],'layers':[]}),
       'scenes':scenes,'decisions':decisions,'notes':['Offline uses supplied script; cloud planning requires factual review.'],'reviewRequired':True,'provider':provider}
 
+def plan_blueprint(blueprint,preset):
+    from orchestrator import _validate_blueprint
+    if preset not in EXTENDED_PRESETS:raise ValueError('Invalid preset')
+    bp=_validate_blueprint(blueprint)
+    scenes=[]
+    for s in bp['scenes']:
+        scenes.append({'title':clean(s['title'],80),'items':[clean(x,80) for x in s['items'][:3]],'narration':s['narration'],
+          'templateId':s['templateId'],'duration':s['seconds'],'route':'auto','selected':True})
+    return {'mode':'idea','brief':bp['title'],'project':migrate_to_v2({'preset':preset,'clips':[],'layers':[],
+       'colorGrade':bp['colorGrade'],'audioMaster':bp['audioMaster']}),'scenes':scenes,'reviewRequired':True,'provider':'local-deterministic'}
+
 def choose_route(scene,manim_ready,opus_ready):
     requested=scene.get('route','auto')
     if requested not in ROUTES: raise ValueError('Unknown visual route')
     if requested!='auto': return requested
     if manim_ready and scene.get('templateId')=='scientific-diagram' and scene.get('items') and scene['duration']>=3: return 'manim-2d'
+    if opus_ready and scene.get('templateId') in ('intro-opener','animated-title','kinetic-typography') and not scene.get('items'):return 'opus-title'
     return 'motion'
 
 def _visual(scene,seconds,preset,stage,progress,keys=None,character=None,audio=None):
-    route=choose_route(scene,manim_status()['installed'],False)
+    route=choose_route(scene,manim_status()['installed'],bool(opus_status()['ready']) if scene.get('templateId') in ('intro-opener','animated-title','kinetic-typography') else False)
     title=clean(scene.get('title'),80)
     items=scene.get('items',[])
     if not title or not isinstance(items,list) or len(items)>3 or any(not isinstance(i,str) for i in items): raise ValueError('Invalid scene text')
@@ -185,6 +198,11 @@ def _visual(scene,seconds,preset,stage,progress,keys=None,character=None,audio=N
             if not audio:raise ValueError('MuseTalk requires approved dialogue audio or generated narration')
             c=character or {}
             r=muse_lipsync(c['reference'],audio,c['folder'],c['executable'],out,progress)
+        if route in ('character-2d','musetalk') and r['duration']<seconds-.10:
+            # Preserve full-size talking character, extending only the last image through the silent tail.
+            padded=stage/('character-padded-'+uuid.uuid4().hex+'.mp4')
+            ff(['-i',r['output'],'-an','-vf',f"tpad=stop_mode=clone:stop_duration={max(0,seconds-r['duration']):.4f}",'-t',str(seconds),'-c:v','libx264','-pix_fmt','yuv420p',str(padded)])
+            r={**r,'output':str(padded),'duration':duration(probe(padded))}
         return {**r,'renderer':route}
     if route=='stock':
         asset=scene.get('stock',{})
@@ -210,12 +228,12 @@ def _add_sound(p,stage,events,bed,progress):
         src=Path(get_sfx_path('ambient_edu_pad')); target=stage/('music'+src.suffix)
         shutil.copyfile(src,target);p['music']=str(target);p['music_volume']=.07
         p['audioMaster']['ducking']=True
-    for t in events[:24]:
+    for t,sound,volume in events[:24]:
         if not 0<=t<total-.15: continue
-        src=Path(get_sfx_path('pop_soft')); dst=stage/('cue-'+uuid.uuid4().hex+src.suffix)
+        src=Path(get_sfx_path(sound)); dst=stage/('cue-'+uuid.uuid4().hex+src.suffix)
         shutil.copyfile(src,dst)
         length=min(duration(probe(dst)),total-t)
-        if length>=.1:p['layers'].append({'kind':'audio','path':str(dst),'start':t,'duration':length,'volume':.12,'trackId':'trk-audio-1'})
+        if length>=.1:p['layers'].append({'kind':'audio','path':str(dst),'start':t,'duration':length,'volume':volume,'trackId':'trk-audio-1'})
 
 def execute(plan,output,voice='',music=False,sfx=False,full_frame=False,encoder='libx264',science=False,science_provider='local-deterministic',progress=lambda s:None,creative_model='',character=None):
     keys={k:os.environ.get(k) for k in KEYS}
@@ -310,7 +328,12 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
             p['layers'].append({'kind':v.get('kind','motion'),'path':v['output'],'label':s['title'],'start':start,'duration':min(actual,seconds),
               'x':0 if full_frame else .55,'y':0 if full_frame else .06,'width':1 if full_frame else .4,
               'provenance':v.get('provenance'),'engineMetadata':v.get('engineMetadata')})
-        events.append(start)
+        renderer=v.get('renderer','motion')
+        if plan.get('therapy',False):sound,volume='pop_soft',.08
+        elif renderer=='opus-motion-library':sound,volume='whoosh_fast',.12
+        elif renderer in ('manim','manim-deterministic-motion'):sound,volume='ding_highlight',.08
+        else:sound,volume='pop_soft',.10
+        events.append((start,sound,volume))
         log('scene',scene=i,requested=requested,renderer=v.get('renderer','motion'),start=start,duration=min(actual,seconds))
     if cues:
         dest=stage/'captions.srt';save_srt(cues,dest);p['subtitles']=str(dest)
