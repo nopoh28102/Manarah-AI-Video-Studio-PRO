@@ -21,6 +21,7 @@ interface WorkspacePanelsProps {
   onDeleteLayer: (index: number) => void;
   onRunJob: <T = any>(op: string, data: any, onDone?: (r: T) => void) => Promise<T | undefined>;
   onIngestRendered: (r: any, label?: string) => void;
+  onDirectorResult: (r: any) => void;
   onIngestVisuals: (r: any, fullFrame: boolean) => void;
   onSetMotionHtml: (html: string) => void;
   onLoadProject: (p: ProjectV2, name?: string) => void;
@@ -35,6 +36,22 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
   const layer = p.project.layers[p.selectedLayer];
   const total = totalTimelineDuration(p.project.clips);
 
+  const [directorMode,setDirectorMode] = useState('raw');
+  const [directorBrief,setDirectorBrief] = useState('');
+  const [directorProvider,setDirectorProvider] = useState('local-deterministic');
+  const [directorPlan,setDirectorPlan] = useState<any>(null);
+  const [directorKey,setDirectorKey] = useState('');
+  const [directorTrim,setDirectorTrim] = useState(false);
+  const [directorSTT,setDirectorSTT] = useState(false);
+  const [directorTherapy,setDirectorTherapy] = useState(true);
+  const [directorMusic,setDirectorMusic] = useState(false);
+  const [directorSfx,setDirectorSfx] = useState(false);
+  const [directorFull,setDirectorFull] = useState(false);
+  const [directorScience,setDirectorScience] = useState(false);
+  const [directorVoice,setDirectorVoice] = useState('');
+  const [directorApproved,setDirectorApproved] = useState(false);
+  const [directorVision,setDirectorVision] = useState('');
+  const [directorResult,setDirectorResult] = useState<any>(null);
   const [stockProvider,setStockProvider] = useState('commons');
   const [stockKind,setStockKind] = useState('video');
   const [stockSearched,setStockSearched] = useState('');
@@ -288,6 +305,33 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
       </div>
 
       <div className="inspector-scroll">
+        {p.mode==='ai' && <div className="card-section">
+          <div className="sec-title"><Sparkles size={15}/> {tr('المخرج التنفيذي الذكي','AI Executive Director')}</div>
+          <p>{tr('خطة واحدة قابلة للمراجعة ثم تنفيذ ورندر المشروع.','One reviewable plan, then execute and render the editable project.')}</p>
+          <select value={directorMode} disabled={p.busy} onChange={e=>{setDirectorMode(e.target.value);setDirectorPlan(null);setDirectorApproved(false);}}><option value="raw">{tr('مونتاج الفيديو الحالي','Edit current video')}</option><option value="idea">{tr('إنتاج من السيناريو أو الفكرة','Produce from script or idea')}</option></select>
+          <textarea value={directorBrief} maxLength={8000} placeholder={tr('الهدف الإخراجي أو السيناريو؛ في الوضع المحلي كل فقرة مشهد','Creative brief or script; offline mode uses one scene per paragraph')} disabled={p.busy} onChange={e=>{setDirectorBrief(e.target.value);setDirectorPlan(null);setDirectorApproved(false);}}/>
+          <select value={directorProvider} disabled={p.busy} onChange={e=>{setDirectorProvider(e.target.value);setDirectorPlan(null);setDirectorApproved(false);}}><option value="local-deterministic">{tr('محلي — قواعد ونص المستخدم','Offline rules / supplied script')}</option><option value="codex">Codex CLI</option><option value="claude">Claude CLI</option><option value="gemini">Gemini CLI</option></select>
+          {directorMode==='raw'&&<><label className="check-row"><input type="checkbox" checked={directorTrim} disabled={p.busy} onChange={e=>{setDirectorTrim(e.target.checked);setDirectorPlan(null);}}/>{tr('قص الصمت الطويل بحذر','Conservative long silence trimming')}</label><label className="check-row"><input type="checkbox" checked={directorTherapy} disabled={p.busy} onChange={e=>{setDirectorTherapy(e.target.checked);setDirectorPlan(null);}}/>{tr('حماية فترات الانتظار العلاجية','Protect therapeutic pauses')}</label><label className="check-row"><input type="checkbox" checked={directorSTT} disabled={p.busy} onChange={e=>{setDirectorSTT(e.target.checked);setDirectorPlan(null);}}/>{tr('تفريغ الصوت محلياً إذا لم توجد ترجمة','Local transcription if no captions')}</label><input value={directorVision} disabled={p.busy} placeholder={tr('نموذج رؤية Ollama محلي (اختياري)','Local Ollama vision model (optional)')} onChange={e=>{setDirectorVision(e.target.value);setDirectorPlan(null);}}/></>}
+          {directorProvider!=='local-deterministic'&&<small>{tr('المحرك السحابي يستقبل النص؛ لا تستخدم بيانات شخصية أو علاجية حساسة.','Cloud planning sends text; never use sensitive patient data.')}</small>}
+          <button disabled={p.busy||(directorMode==='raw'?total<2:!directorBrief.trim())} onClick={()=>{setDirectorPlan(null);setDirectorApproved(false);setDirectorResult(null);void p.onRunJob(directorMode==='raw'?'director_plan_raw':'director_plan_idea',{project:p.project,brief:directorBrief,provider:directorProvider,preset:p.project.preset,trim:directorTrim,transcribe:directorSTT,therapy:directorTherapy,vision:directorVision,density:3},(r:any)=>{setDirectorPlan(r);setDirectorKey(JSON.stringify(p.project));});}}>{tr('تحليل وإعداد خطة إخراج','Analyze & build production plan')}</button>
+          {directorPlan && <>
+            <small>{directorPlan.notes?.join(' · ')}</small>
+            {directorPlan.analysis&&<small>{directorPlan.analysis.editingPlan?.protectedTherapeuticSpans?.length||0} protected spans · {directorPlan.project.clips.length} clips after planning</small>}
+            {directorPlan.scenes.map((s:any,i:number)=><div className="mini-card" key={i}>
+              <label className="check-row"><input type="checkbox" checked={s.selected} disabled={p.busy} onChange={e=>{setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,selected:e.target.checked}:x)}));}}/>{i+1} · {s.start!=null?s.start.toFixed(1)+'s · ':''}{s.duration.toFixed(1)}s</label>
+              <input value={s.title} maxLength={80} disabled={p.busy} onChange={e=>{setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,title:e.target.value}:x)}));}}/>
+              <select value={s.route} disabled={p.busy} onChange={e=>{setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,route:e.target.value}:x)}));}}><option value="auto">Auto router</option><option value="motion">HyperFrames</option><option value="manim-2d">Manim 2D</option><option value="manim-network">Manim 3D network</option><option value="manim-orbit">Manim 3D orbit</option><option value="opus-title">Opus title</option><option value="local-media">Local B-roll</option><option value="stock">Selected stock result</option></select>
+              {s.route==='local-media'&&<button disabled={p.busy} onClick={async()=>{const a=await pickOne('overlay');if(a){setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,path:a.path}:x)}));}}}>{s.path||tr('اختر ملفاً','Choose media')}</button>}
+              {s.route==='stock'&&<><small>{tr('ابحث في مكتبة المشاهد أسفل اللوحة ثم اختر نتيجة.','Search the stock library below, then select a result.')}</small><select value={s.stock?String(s.stock.id):''} disabled={p.busy} onChange={e=>{const row=stockRows.find(x=>String(x.id)===e.target.value);setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,stock:row?{id:row.id,provider:stockProvider,kind:stockKind,query:stockSearched}:undefined}:x)}));}}><option value="">Select licensed asset</option>{stockRows.map(x=><option key={x.id} value={x.id}>{x.title} · {x.license}</option>)}</select></>}
+              {directorScience&&<input value={s.evidenceQuery||''} placeholder="Scientific search terms (English)" disabled={p.busy} onChange={e=>{setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,evidenceQuery:e.target.value}:x)}));}}/>}
+            </div>)}
+            {directorMode==='idea'&&<input value={directorVoice} disabled={p.busy} placeholder={tr('ElevenLabs Voice ID (اختياري؛ يستهلك الرصيد)','ElevenLabs voice ID (optional; consumes credits)')} onChange={e=>{setDirectorVoice(e.target.value);setDirectorApproved(false);}}/>}
+            {[{label:tr('موسيقى هادئة','Quiet music bed'),v:directorMusic,set:setDirectorMusic},{label:tr('مؤثرات صوتية متزامنة','Timed SFX'),v:directorSfx,set:setDirectorSfx},{label:tr('شروحات ملء الشاشة','Full-frame inserts'),v:directorFull,set:setDirectorFull},{label:tr('مراجعة أدلة علمية (بحث خارجي)','Scientific evidence review (online)'),v:directorScience,set:setDirectorScience}].map(x=><label className="check-row" key={x.label}><input type="checkbox" checked={x.v} disabled={p.busy} onChange={e=>{x.set(e.target.checked);setDirectorApproved(false);}}/>{x.label}</label>)}
+            <label className="check-row"><input type="checkbox" checked={directorApproved} disabled={p.busy} onChange={e=>setDirectorApproved(e.target.checked)}/>{tr('راجعت الخطة والمصادر والتراخيص وأوافق على المعالجة والخدمات المختارة','I reviewed the plan, sources, licenses and selected processing/services')}</label>
+            <button disabled={p.busy||!directorApproved||directorKey!==JSON.stringify(p.project)||directorPlan.scenes.some((s:any)=>s.selected&&((s.route==='stock'&&!s.stock)||(s.route==='local-media'&&!s.path)))} onClick={async()=>{const output=await api.output('mp4');if(!output)return;await p.onRunJob('director_execute',{plan:directorPlan,output,voice:directorVoice,music:directorMusic,sfx:directorSfx,fullFrame:directorFull,science:directorScience,scienceProvider:directorProvider,encoder:'libx264'},(r:any)=>{setDirectorResult(r);p.onDirectorResult(r);setDirectorPlan(null);setDirectorApproved(false);});}}>{tr('تنفيذ الخطة ورندر المشروع','Execute plan & render project')}</button>
+          </>}
+          {directorResult&&<><small>{tr('النتيجة تتطلب المراجعة الفنية','Final artistic review required')}</small>{directorResult.directorLog?.map((x:any,i:number)=><details key={i}><summary>{x.stage} {x.renderer||x.status||''}</summary><pre style={{whiteSpace:'pre-wrap'}}>{JSON.stringify(x,null,2)}</pre></details>)}</>}
+        </div>}
         {(p.mode === 'motion' || p.mode === 'ai') && (
           <div className="card-section">
             <div className="sec-title">{tr('مكتبة المشاهد العلمية والواقعية','Visual Stock Library — project assets')}</div>

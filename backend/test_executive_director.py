@@ -1,0 +1,39 @@
+import os,tempfile,unittest
+from pathlib import Path
+from unittest.mock import patch
+from engine import ff,probe
+from executive_director import plan_idea,plan_raw,execute,choose_route
+class DirectorTests(unittest.TestCase):
+    def test_local_script_does_not_invent_numbers(self):
+        p=plan_idea('الذاكرة العاملة\nالتدريب على الكلمات','draft')
+        self.assertEqual(len(p['scenes']),2)
+        self.assertEqual(p['scenes'][0]['narration'],'الذاكرة العاملة')
+        self.assertEqual(p['scenes'][0]['items'],[])
+    def test_route(self):
+        s={'templateId':'scientific-diagram','items':['a'],'duration':4}
+        self.assertEqual(choose_route(s,True,False),'manim-2d')
+        self.assertEqual(choose_route(s,False,False),'motion')
+    def test_idea_real_output_and_editable_project(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d,patch.dict(os.environ,{'MANARAH_DB':str(Path(d)/'db.sqlite'),'MANARAH_MOTION_RENDERER':'ffmpeg'}):
+            p=plan_idea('تعلم النطق','draft')
+            p['scenes'][0]['duration']=3
+            out=Path(d)/'idea.mp4'
+            r=execute(p,out)
+            self.assertTrue(r['review']['decoded'])
+            self.assertEqual(len(r['project']['clips']),1)
+            self.assertTrue(Path(r['project']['subtitles']).is_file())
+            self.assertTrue(Path(r['manifest']).is_file())
+    def test_raw_timed_overlay_keeps_source(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d,patch.dict(os.environ,{'MANARAH_DB':str(Path(d)/'db.sqlite'),'MANARAH_MOTION_RENDERER':'ffmpeg'}):
+            src=Path(d)/'src.mp4';srt=Path(d)/'src.srt'
+            ff(['-f','lavfi','-i','testsrc2=s=320x240:r=30:d=5','-f','lavfi','-i','sine=frequency=400:duration=5','-c:v','libx264','-c:a','aac',str(src)])
+            srt.write_text('1\n00:00:01,000 --> 00:00:04,000\nالذاكرة العاملة\n',encoding='utf-8')
+            original=src.read_bytes()
+            p=plan_raw({'clips':[{'path':str(src),'start':0,'end':5}],'preset':'draft','subtitles':str(srt)},'شرح',trim=True)
+            self.assertEqual(len(p['scenes']),1)
+            p['scenes'][0]['route']='motion'
+            r=execute(p,Path(d)/'raw.mp4')
+            self.assertTrue(r['review']['decoded'])
+            self.assertEqual(r['project']['layers'][0]['start'],1)
+            self.assertEqual(src.read_bytes(),original)
+            self.assertEqual(r['project']['clips'][0]['path'],str(src))

@@ -337,6 +337,15 @@ export default function App() {
     patchProject({ tracks: sorted.map((t, i) => ({ ...t, order: i })) });
   }
 
+  function handleDirectorResult(r: any) {
+    if (!r?.project || !r?.media) return;
+    (r.directorMedia || []).forEach(remember);
+    commitProject({ ...createInitialProject(), ...r.project, schemaVersion: 2 });
+    setSelectedClip(0); setSelectedLayer(-1); setPlayhead(0);
+    setExportAsset(r.media); setMonitorMode('export');
+    message('Executive Director: rendered editable project; original source preserved');
+  }
+
   function handleIngestVisuals(r: any, fullFrame: boolean) {
     const scenes = (r?.scenes || []).filter((s: any) => s.media && s.duration > 0);
     if (!scenes.length) return;
@@ -550,6 +559,7 @@ export default function App() {
               onRunJob={runJob}
               onIngestRendered={handleIngestRendered}
                onIngestVisuals={handleIngestVisuals}
+               onDirectorResult={handleDirectorResult}
               onSetMotionHtml={(html) => { setMotionHtml(html); setMonitorMode('motion'); }}
               onLoadProject={(pr, nm) => { setProject(pr); if (nm) setProjectName(nm); }}
               onMessage={message}

@@ -91,6 +91,7 @@ const operations = new Set([
   // Viral Reels Engine, SFX Library, 99Sounds Packs, Opus Motion Library & Auto Sound Design
   'sfx_catalog', 'sfx_pack_register', 'sfx_pack_list', 'sfx_browse', 'auto_sfx',
   'viral_catalog', 'viral_scene_html', 'viral_reel_assemble',
+  'director_plan_raw', 'director_plan_idea', 'director_execute',
   'commercial_stock_status', 'commercial_stock_search', 'commercial_stock_import', 'manim_status', 'manim_render', 'scientific_review', 'scientific_review_batch',
   'visual_plan', 'visual_render', 'visual_stock_search', 'visual_stock_import',
   'opus_status', 'opus_catalog', 'opus_suggest', 'opus_render', 'opus_recipe_render',
@@ -186,14 +187,14 @@ function worker(op: string, data: any) {
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'],
       env: {
-        ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !['PIXABAY_API_KEY','PEXELS_API_KEY'].includes(k.toUpperCase()) || op.startsWith('commercial_stock_'))),
+        ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !['PIXABAY_API_KEY','PEXELS_API_KEY'].includes(k.toUpperCase()) || (op.startsWith('commercial_stock_') || op === 'director_execute'))),
         PATH: [
           ...(app.isPackaged ? [path.join(root, 'ffmpeg')] : []),
           ...(process.platform === 'win32' && process.env.APPDATA ? [path.join(process.env.APPDATA, 'npm')] : []),
           ...(process.platform === 'win32' ? [path.join(process.env.USERPROFILE || '', '.local', 'bin')] : []),
           process.env.PATH || '',
         ].filter(Boolean).join(path.delimiter),
-        ...(voiceKey && ['voice', 'story_produce', 'one_prompt_produce'].includes(op) ? { ELEVENLABS_API_KEY: voiceKey } : {}),
+        ...(voiceKey && ['voice', 'story_produce', 'one_prompt_produce', 'director_execute'].includes(op) ? { ELEVENLABS_API_KEY: voiceKey } : {}),
         MANARAH_ENGINE_SETUP: app.isPackaged
           ? path.join(root, 'setup-engines.ps1')
           : path.join(app.getAppPath(), 'build', 'setup-engines.ps1'),
@@ -268,6 +269,15 @@ function worker(op: string, data: any) {
           for (const scene of value.scenes) {
             if (!scene.output || !isManagedMotionPath(scene.output) || !existsSync(scene.output)) throw Error('Invalid managed visual output');
             scene.media = register(scene.output);
+          }
+        }
+        if (op === 'director_execute' && value?.project) {
+          const pr = value.project;
+          const paths = [...(pr.clips||[]).map((c:any)=>c.path), ...(pr.layers||[]).map((l:any)=>l.path), pr.music, pr.subtitles].filter(Boolean);
+          value.directorMedia = [];
+          for (const f of new Set<string>(paths)) {
+            if (!authorized(f) || !existsSync(f)) throw Error('Unapproved director asset');
+            value.directorMedia.push(register(f));
           }
         }
         // Register generated scene assets for one_prompt_produce so timeline can play them immediately
