@@ -132,5 +132,9 @@ def launch_weftcut(executable):
     if os.name!='nt' or p.suffix.lower()!='.exe': raise ValueError('Select your installed WeftCut Windows executable')
     return subprocess.Popen([str(p)],cwd=p.parent)
 
+def _safe_tool(name):
+    try: return tool(name)
+    except Exception: return shutil.which(name)
+
 def inventory():
-    return {k:shutil.which(k) for k in ('ffmpeg','ffprobe','node','blender','codex','claude','nvidia-smi')}
+    return {k:_safe_tool(k) for k in ('ffmpeg','ffprobe','node','blender','codex','claude','gemini','hyperframes','nvidia-smi')}

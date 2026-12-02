@@ -70,7 +70,7 @@ const allowed = new Set<string>();
 const operations = new Set([
   'probe', 'inventory', 'render', 'render_v2', 'motion', 'analyze', 'plan', 'reference', 'review',
   'effect', 'voice', 'transcribe', 'comfy', 'blender', 'hyperframes', 'remotion', 'openmontage',
-  'weftcut', 'mcp_list', 'mcp_call', 'project_save', 'project_list', 'project_load', 'eleven_login',
+  'weftcut', 'mcp_list', 'mcp_call', 'project_save', 'project_list', 'project_load', 'eleven_login', 'gemini_login',
   'neural', 'install', 'preview', 'template', 'batch', 'prepare', 'story_draft', 'story_produce',
   'character_animate', 'character_generate', 'character_profile_save', 'character_profile_list',
   'captions_read', 'captions_save', 'captions_retime', 'captions_project', 'audio_measure',
@@ -183,7 +183,12 @@ function worker(op: string, data: any) {
       stdio: ['pipe', 'pipe', 'pipe'],
       env: {
         ...process.env,
-        PATH: [...(app.isPackaged ? [path.join(root, 'ffmpeg')] : []), process.env.PATH || ''].join(path.delimiter),
+        PATH: [
+          ...(app.isPackaged ? [path.join(root, 'ffmpeg')] : []),
+          ...(process.platform === 'win32' && process.env.APPDATA ? [path.join(process.env.APPDATA, 'npm')] : []),
+          ...(process.platform === 'win32' ? [path.join(process.env.USERPROFILE || '', '.local', 'bin')] : []),
+          process.env.PATH || '',
+        ].filter(Boolean).join(path.delimiter),
         ...(voiceKey && ['voice', 'story_produce', 'one_prompt_produce'].includes(op) ? { ELEVENLABS_API_KEY: voiceKey } : {}),
         MANARAH_ENGINE_SETUP: app.isPackaged
           ? path.join(root, 'setup-engines.ps1')

@@ -53,53 +53,60 @@ def _db():
         conn.close()
 
 
+def _find_tool(name):
+    try:
+        return tool(name)
+    except Exception:
+        return None
+
+
 def provider_capabilities():
     """Detect all AI providers, capabilities, privacy tiers, and local reachability."""
     ollama_models = []
     ollama_ok = False
-    try:
-        res = request(11434, '/api/tags')
-        ollama_ok = True
-        ollama_models = [str(m.get('name', '')) for m in res.get('models', []) if isinstance(m, dict)][:100]
-    except Exception:
-        pass
+
+    codex_p = _find_tool('codex')
+    claude_p = _find_tool('claude')
+    gemini_p = _find_tool('gemini')
+    eleven_p = _find_tool('elevenlabs')
 
     providers = {
         'codex': {
-            'installed': bool(shutil.which('codex')),
-            'path': shutil.which('codex'),
+            'installed': bool(codex_p),
+            'path': codex_p,
             'tier': 'cloud-cli',
             'authMode': 'official-cli-session',
             'paidApiKeyRequired': False,
             'privacyNote': 'Sends text brief/metadata to OpenAI Codex CLI under your signed-in account.',
         },
         'claude': {
-            'installed': bool(shutil.which('claude')),
-            'path': shutil.which('claude'),
+            'installed': bool(claude_p),
+            'path': claude_p,
             'tier': 'cloud-cli',
             'authMode': 'official-cli-session',
             'paidApiKeyRequired': False,
             'privacyNote': 'Sends text brief/metadata to Anthropic Claude Code under your signed-in account.',
         },
         'gemini': {
-            'installed': bool(shutil.which('gemini')),
-            'path': shutil.which('gemini'),
+            'installed': bool(gemini_p),
+            'path': gemini_p,
             'tier': 'cloud-cli',
             'authMode': 'official-cli-session',
             'paidApiKeyRequired': False,
             'privacyNote': 'Sends text brief/metadata to Gemini CLI under your signed-in account.',
         },
         'ollama': {
-            'installed': bool(shutil.which('ollama')),
+            'installed': bool(_find_tool('ollama')),
             'reachable': ollama_ok,
             'models': ollama_models,
             'tier': 'local',
-            'authMode': 'none-local',
+            'authMode': 'excluded-optional',
             'paidApiKeyRequired': False,
-            'privacyNote': '100% local on-device inference; safe for sensitive recordings.',
+            'privacyNote': 'Excluded/optional on low-RAM devices.',
         },
         'elevenlabs': {
-            'installed': bool(shutil.which('elevenlabs')),
+            'installed': bool(eleven_p),
+            'path': eleven_p,
             'keyConfigured': bool(os.environ.get('ELEVENLABS_API_KEY')),
             'tier': 'paid-api',
             'authMode': 'official-cli-or-encrypted-key',
@@ -154,10 +161,10 @@ def invoke_provider(provider, prompt, model='', timeout=240, retries=1, local_on
                     raise RuntimeError('claude failed: ' + (p.stderr or p.stdout)[-1000:])
                 raw = p.stdout
             elif provider == 'gemini':
-                args = [tool('gemini'), '-p', prompt]
+                args = [tool('gemini'), '-p', 'Return valid JSON only.', '--approval-mode', 'plan']
                 env = {k: v for k, v in os.environ.items() if k != 'ELEVENLABS_API_KEY'}
                 with tempfile.TemporaryDirectory(prefix='gemini-run-') as tmp:
-                    p = subprocess.run(args, cwd=tmp, env=env, capture_output=True, encoding='utf-8', errors='replace', timeout=timeout)
+                    p = subprocess.run(args, input=prompt, cwd=tmp, env=env, capture_output=True, encoding='utf-8', errors='replace', timeout=timeout)
                 if p.returncode:
                     raise RuntimeError('gemini failed: ' + (p.stderr or p.stdout)[-1000:])
                 raw = p.stdout

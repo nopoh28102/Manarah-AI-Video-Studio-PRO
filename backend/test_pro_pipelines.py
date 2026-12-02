@@ -13,7 +13,7 @@ from intelligence_pro import (
 
 class ProPipelinesTest(unittest.TestCase):
     def test_12_agent_studio_and_one_prompt_end_to_end_real_mp4(self):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             os.environ['MANARAH_DB'] = str(Path(d) / 'test.sqlite')
             self.assertEqual(len(AGENT_ROLES_12), 12)
             caps = provider_capabilities()
@@ -41,7 +41,7 @@ class ProPipelinesTest(unittest.TestCase):
             self.assertTrue(Path(result['subtitles']).is_file())
 
     def test_semantic_therapy_guard_style_profile_brand_kit_and_shorts_pro(self):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             os.environ['MANARAH_DB'] = str(Path(d) / 'intel.sqlite')
             src = Path(d) / 'session.mp4'
             srt = Path(d) / 'session.srt'

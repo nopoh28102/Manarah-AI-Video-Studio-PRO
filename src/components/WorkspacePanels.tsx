@@ -1154,6 +1154,16 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
                       <small>{eng.category} · ~{eng.estimatedDownloadMB} MB · {eng.license}</small>
                       <small className="muted">{eng.note}</small>
                       <div className="eng-actions">
+                        {eng.installKind === 'eleven_login' && eng.status === 'login_required' && (
+                          <button className="action-primary" disabled={p.busy} onClick={() => { if (confirm('Open official ElevenLabs OAuth login in browser?')) void p.onRunJob('eleven_login', {}, () => void p.onRunJob('engine_manager', {}, (m) => setEngineMgr(m))); }}>
+                            Sign In (OAuth)
+                          </button>
+                        )}
+                        {eng.installKind === 'gemini_login' && eng.status === 'login_required' && (
+                          <button className="action-primary" disabled={p.busy} onClick={() => { if (confirm('Open official Gemini CLI terminal to sign in with Google?')) void p.onRunJob('gemini_login', {}, () => p.onMessage('Gemini CLI opened — sign in with Google then click Refresh Inventory.')); }}>
+                            Sign In (Google)
+                          </button>
+                        )}
                         <button
                           disabled={p.busy}
                           onClick={async () => {

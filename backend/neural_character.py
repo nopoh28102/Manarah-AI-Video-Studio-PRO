@@ -91,7 +91,13 @@ for name,offset,power,size in [("Key",(3,-4,5),850,4),("Fill",(-4,-2,3),500,5),(
     light=bpy.data.lights.new(name,"AREA");light.energy=power*radius*radius;light.shape="DISK";light.size=size*radius
     obj=bpy.data.objects.new(name,light);scene.collection.objects.link(obj);obj.location=center+Vector(offset)*radius;obj.rotation_euler=(center-obj.location).to_track_quat("-Z","Y").to_euler()
 scene.world=bpy.data.worlds.new("Studio world");scene.world.color=(.12,.12,.12)
-scene.render.engine="BLENDER_EEVEE_NEXT"
+available_engines=[e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items]
+for candidate in ("BLENDER_EEVEE","BLENDER_EEVEE_NEXT","BLENDER_WORKBENCH","CYCLES"):
+    if candidate in available_engines:
+        scene.render.engine=candidate
+        break
+if hasattr(scene,"eevee") and hasattr(scene.eevee,"taa_render_samples"):
+    scene.eevee.taa_render_samples=16
 scene.render.resolution_x=640;scene.render.resolution_y=360;scene.render.resolution_percentage=100;scene.render.fps=24
 scene.frame_start=1;scene.frame_end=96;scene.render.image_settings.file_format="PNG";scene.render.filepath=folder+"/frame_"
 bpy.ops.render.render(animation=True)

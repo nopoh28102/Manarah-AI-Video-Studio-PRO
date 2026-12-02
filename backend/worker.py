@@ -22,7 +22,7 @@ from captions import read_srt,save_srt,retime,project_captions
 from character_studio import animate_character,generate_character,validate_image
 from storyboard import draft,produce
 from manarah_workflow import template,preview,prepare,batch,from_script
-from advanced import setup_engines,eleven_login,eleven_cli_voice,neural,install,extended_inventory
+from advanced import setup_engines,eleven_login,gemini_login,eleven_cli_voice,neural,install,extended_inventory
 from timeline_bridge import (
     migrate_to_v2,render_v2,extract_waveform,extract_thumbnails,generate_proxy,
     export_otio,import_otio,AUDIO_PLATFORM_PRESETS,
@@ -135,6 +135,7 @@ def execute(op,d):
     if op=='inventory': return extended_inventory()
     if op=='install': return install(d['kind'])
     if op=='eleven_login': return eleven_login()
+    if op=='gemini_login': return gemini_login()
     if op=='neural':return neural(d['source'],d['output'],d['executable'],d['kind'],progress)
     if op=='render': return render_review(d['project'],d['output'],progress)
     if op=='story_draft':return draft(d['brief'],d['agent'])

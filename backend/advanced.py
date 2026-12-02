@@ -4,9 +4,13 @@ from pathlib import Path
 from engine import tool, run, ff, probe, duration, video_info
 from production import new_output,finalize,inventory
 
+def _safe_which(name):
+    try: return tool(name)
+    except Exception: return shutil.which(name)
+
 def extended_inventory():
     result=inventory()
-    result.update({x:shutil.which(x) for x in ('elevenlabs','ollama','git','winget','deep-filter','realesrgan-ncnn-vulkan','rife-ncnn-vulkan')})
+    result.update({x:_safe_which(x) for x in ('elevenlabs','ollama','git','winget','deep-filter','realesrgan-ncnn-vulkan','rife-ncnn-vulkan')})
     if result.get('nvidia-smi'):
         try: result['gpu']=run([result['nvidia-smi'],'--query-gpu=name,memory.total,driver_version','--format=csv,noheader'],timeout=20)[0].strip()
         except Exception as e: result['gpu']=str(e)
@@ -40,6 +44,13 @@ def install(kind):
 def eleven_login():
     run([tool('elevenlabs'),'auth','login'],timeout=300)
     return {'message':'Official CLI login completed. Credentials remain in CLI keyring.'}
+
+def gemini_login():
+    exe=tool('gemini')
+    if os.name!='nt':
+        raise RuntimeError('Run `gemini` in your terminal to complete Google OAuth sign-in.')
+    p=subprocess.Popen(['cmd.exe','/k',f'"{exe}"'],creationflags=subprocess.CREATE_NEW_CONSOLE)
+    return {'pid':p.pid,'message':'Opened official Gemini CLI terminal. Sign in with your Google account, then click Refresh Inventory.'}
 
 def eleven_cli_voice(text,voice,output):
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,80}',voice) or not 1<=len(text)<=5000: raise ValueError('Invalid text or voice')

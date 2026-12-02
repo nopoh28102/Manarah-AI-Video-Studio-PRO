@@ -132,16 +132,42 @@ def _discover_binary(cmd_names, extra_globs=()):
             Path(os.environ.get('ProgramFiles', r'C:\Program Files')),
             Path(os.environ.get('LOCALAPPDATA', '')),
             Path(os.environ.get('APPDATA', '')) / 'npm',
+            Path.home() / '.local' / 'bin',
             Path(r'C:\ffmpeg\bin'),
         ]
         for root in roots:
             if not str(root) or not root.exists():
                 continue
             for pat in extra_globs:
-                for hit in root.glob(pat):
+                for hit in sorted(root.glob(pat), reverse=True):
                     if hit.is_file():
                         return str(hit)
     return None
+
+
+def _check_elevenlabs_auth(eleven_path):
+    if os.environ.get('ELEVENLABS_API_KEY'):
+        return True
+    if not eleven_path:
+        return False
+    try:
+        out, _ = run([eleven_path, 'auth', 'status'], timeout=12)
+        doc = json.loads(out)
+        return any(s.get('logged_in') for s in doc.get('schemes', []))
+    except Exception:
+        return False
+
+
+def _cli_session_present(kind):
+    """Non-invasive presence check of official CLI session files (never reads secrets/tokens)."""
+    home = Path.home()
+    if kind == 'codex':
+        return (home / '.codex' / 'auth.json').is_file() or bool(os.environ.get('OPENAI_API_KEY'))
+    if kind == 'claude':
+        return (home / '.claude' / '.credentials.json').is_file() or (home / '.claude.json').is_file() or bool(os.environ.get('ANTHROPIC_API_KEY'))
+    if kind == 'gemini':
+        return (home / '.gemini' / 'oauth_creds.json').is_file() or (home / '.gemini' / 'google_accounts.json').is_file() or bool(os.environ.get('GEMINI_API_KEY'))
+    return False
 
 
 def set_custom_engine_path(engine_id, path_str):
@@ -182,7 +208,7 @@ def engine_manager_status():
         except Exception:
             return None
 
-    ollama_tags = _service_up(11434, '/api/tags')
+    ollama_tags = _service_up(11434, '/api/tags') if resolve_path('ollama', ['ollama'], ['Programs/Ollama/ollama.exe']) else None
     comfy_stats = _service_up(8188, '/system_stats')
     mesh_health = _service_up(8081, '/health')
     stt = speech_status()
@@ -208,13 +234,17 @@ def engine_manager_status():
     node_path = resolve_path('node', ['node'], ['nodejs/node.exe'])
     git_path = resolve_path('git', ['git'], ['Git/cmd/git.exe'])
 
-    codex_path = resolve_path('codex', ['codex'], ['OpenAI/Codex/bin/codex.exe', 'codex.cmd'])
+    codex_path = resolve_path('codex', ['codex'], ['Programs/OpenAI/Codex/bin/codex.exe', 'codex.cmd'])
     claude_path = resolve_path('claude', ['claude'], ['claude.exe', 'claude.cmd'])
-    gemini_path = resolve_path('gemini', ['gemini'], ['gemini.cmd'])
+    gemini_path = resolve_path('gemini', ['gemini'], ['gemini.cmd', 'gemini.exe'])
     ollama_path = resolve_path('ollama', ['ollama'], ['Programs/Ollama/ollama.exe'])
-    hf_path = resolve_path('hyperframes', ['hyperframes'], ['hyperframes.cmd'])
+    hf_path = resolve_path('hyperframes', ['hyperframes'], ['hyperframes.cmd', 'hyperframes.exe'])
 
-    eleven_path = resolve_path('elevenlabs', ['elevenlabs'], ['elevenlabs.cmd'])
+    eleven_path = resolve_path('elevenlabs', ['elevenlabs'], ['elevenlabs.cmd', 'elevenlabs.exe'])
+    eleven_authed = _check_elevenlabs_auth(eleven_path)
+    codex_authed = bool(codex_path) and _cli_session_present('codex')
+    claude_authed = bool(claude_path) and _cli_session_present('claude')
+    gemini_authed = bool(gemini_path) and _cli_session_present('gemini')
     df_path = resolve_path('deepfilter', ['deep-filter'])
     demucs_path = resolve_path('demucs', ['demucs'])
 
@@ -232,15 +262,15 @@ def engine_manager_status():
         item('git', 'Git', 'Core Installation', git_path, 'ready' if git_path else 'missing', 60, 'GPL-2.0', 'git', 'Project version control & optional engine checkouts.'),
 
         # 2. AI & Motion Engines
-        item('codex', 'OpenAI Codex CLI', 'AI & Motion Engines', codex_path, 'installed' if codex_path else 'missing', 30, 'Apache-2.0', 'tools', 'Uses your official signed-in session.'),
-        item('claude', 'Anthropic Claude Code', 'AI & Motion Engines', claude_path, 'installed' if claude_path else 'missing', 35, 'Commercial CLI', 'tools', 'Uses your official signed-in session.'),
-        item('gemini', 'Google Gemini CLI', 'AI & Motion Engines', gemini_path, 'installed' if gemini_path else 'missing', 25, 'Apache-2.0', 'manual', 'Optional official Gemini CLI.'),
-        item('ollama', 'Ollama Local LLM/VLM', 'AI & Motion Engines', ollama_path, 'ready' if (ollama_tags and ollama_tags.get('models')) else ('model_required' if ollama_path else 'missing'), 750, 'MIT', 'ollama', '100% local privacy-safe AI + Qwen-VL vision.'),
-        item('hyperframes', 'HyperFrames Motion Engine', 'AI & Motion Engines', hf_path, 'ready' if hf_path else 'installed', 120, 'Apache-2.0', 'tools', 'Built-in Manarah Motion Renderer works out-of-the-box; install CLI for Chromium capture.'),
+        item('codex', 'OpenAI Codex CLI', 'AI & Motion Engines', codex_path, 'ready' if codex_authed else ('installed' if codex_path else 'missing'), 30, 'Apache-2.0', 'tools', 'Authenticated official session ready.' if codex_authed else 'Installed; run codex login to authenticate.'),
+        item('claude', 'Anthropic Claude Code', 'AI & Motion Engines', claude_path, 'ready' if claude_authed else ('installed' if claude_path else 'missing'), 35, 'Commercial CLI', 'tools', 'Authenticated official session ready.' if claude_authed else 'Installed; run claude to authenticate.'),
+        item('gemini', 'Google Gemini CLI', 'AI & Motion Engines', gemini_path, 'ready' if gemini_authed else ('login_required' if gemini_path else 'missing'), 25, 'Apache-2.0', 'gemini_login', 'Authenticated official session ready.' if gemini_authed else 'CLI installed — click Sign In (Google) to complete OAuth login.'),
+        item('ollama', 'Ollama Local LLM/VLM (Excluded / Optional)', 'AI & Motion Engines', ollama_path, 'ready' if (ollama_tags and ollama_tags.get('models')) else ('excluded' if not ollama_path else 'model_required'), 750, 'MIT', 'optional', 'Optional local LLM (excluded by user preference for low-RAM devices).'),
+        item('hyperframes', 'HyperFrames Motion Engine', 'AI & Motion Engines', hf_path, 'ready' if hf_path else 'installed', 120, 'Apache-2.0', 'tools', 'HyperFrames CLI + Built-in Chromium GSAP Offscreen Renderer ready.'),
         item('remotion', 'Remotion Managed Workspace', 'AI & Motion Engines', str(remotion_dir) if remotion_ok else '', 'ready' if remotion_ok else 'missing', 260, 'Remotion Company License', 'tools', 'Free for individuals/<=3 employees; commercial license required for larger teams.'),
 
         # 3. Audio Models
-        item('elevenlabs', 'ElevenLabs Official CLI', 'Audio Models', eleven_path, 'installed' if (eleven_path or os.environ.get('ELEVENLABS_API_KEY')) else 'missing', 20, 'MIT / Paid API', 'tools', 'Requires explicit user consent before spending credits.'),
+        item('elevenlabs', 'ElevenLabs Official CLI', 'Audio Models', eleven_path, 'ready' if eleven_authed else ('login_required' if eleven_path else 'missing'), 20, 'MIT / Paid API', 'eleven_login', 'Authenticated & ready for narration.' if eleven_authed else 'CLI installed — click Sign In (OAuth) to authenticate.'),
         item('faster-whisper', 'Faster-Whisper (Arabic ASR)', 'Audio Models', stt.get('python', ''), 'ready' if stt.get('ready') else 'missing', 480, 'MIT', 'speech_install', 'Isolated local venv; model downloads on first transcription.'),
         item('deepfilter', 'DeepFilterNet', 'Audio Models', df_path, 'ready' if df_path else 'missing', 90, 'MIT/Apache-2.0', 'custom_path', 'Neural speech denoising executable.'),
         item('demucs', 'Demucs Voice Isolation', 'Audio Models', demucs_path, 'ready' if demucs_path else 'missing', 420, 'MIT', 'custom_path', 'Separates vocals from music/background.'),
@@ -249,7 +279,7 @@ def engine_manager_status():
         item('comfyui', 'ComfyUI Local Server', 'Video Generation Models', 'http://127.0.0.1:8188' if comfy_stats else '', 'ready' if comfy_stats else 'missing', 1800, 'GPL-3.0', 'optional', 'Supports Wan, LTX-Video & HunyuanVideo workflows (requires >=8GB CUDA VRAM).'),
 
         # 5. Character Models
-        item('blender', 'Blender 4.x (3D Engine)', 'Character Models', blender_path, 'ready' if blender_path else 'missing', 350, 'GPL-3.0', 'blender', '3D GLB/GLTF lighting, camera & animation rendering.'),
+        item('blender', 'Blender 4.x / 5.x (3D Engine)', 'Character Models', blender_path, 'ready' if blender_path else 'missing', 350, 'GPL-3.0', 'blender', '3D GLB/GLTF lighting, camera & animation rendering.'),
         item('hunyuan3d', 'Hunyuan3D-2.1 Local API', 'Character Models', 'http://127.0.0.1:8081' if mesh_health else '', 'ready' if mesh_health else 'missing', 6500, 'Hunyuan Community License', 'manual', 'Image-to-3D GLB mesh generation (>=10GB CUDA VRAM).'),
         item('musetalk', 'MuseTalk v1.5 Lip-Sync', 'Character Models', custom.get('musetalk', ''), 'installed' if custom.get('musetalk') else 'missing', 3200, 'MIT', 'custom_path', 'Neural dialogue-to-face lip synchronization (>=6GB CUDA VRAM).'),
 
@@ -266,7 +296,9 @@ def engine_manager_status():
         'engines': engines,
         'summary': {
             'ready': sum(1 for e in engines if e['status'] == 'ready'),
+            'loginRequired': sum(1 for e in engines if e['status'] == 'login_required'),
             'installed': sum(1 for e in engines if e['status'] == 'installed'),
+            'excluded': sum(1 for e in engines if e['status'] == 'excluded'),
             'missing': sum(1 for e in engines if e['status'] == 'missing'),
             'total': len(engines),
         },

@@ -293,6 +293,8 @@ input[type="color"] { height: 28px; padding: 2px; cursor: pointer; }
 .eng-badge { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; padding: 1px 6px; border-radius: 99px; }
 .st-ready { background: #123a31; color: #6ee7b7; }
 .st-installed { background: #1a334d; color: #7dd3fc; }
+.st-login_required { background: #3b2454; color: #d8b4fe; }
+.st-excluded { background: #262b36; color: #94a3b8; }
 .st-missing, .st-model_required { background: #3e2f16; color: #fcd34d; }
 .eng-actions { display: flex; gap: 5px; margin-top: 2px; }
 .eng-actions button { padding: 2px 7px; font-size: 10px; }

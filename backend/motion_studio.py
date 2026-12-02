@@ -524,17 +524,19 @@ h1 {{
 <html lang="{'ar' if rtl else 'en'}" dir="{direction}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;">
+<meta name="viewport" content="width={width},height={height},initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:;">
 <title>{title or 'Manarah Motion'}</title>
 <style>{css}</style>
 </head>
-<body data-composition-id="{html_mod.escape(template_id)}" data-width="{width}" data-height="{height}" data-fps="30" data-duration="{dur:.2f}">
-  <div class="orb a"></div>
-  <div class="orb b"></div>
-  <main class="stage {html_mod.escape(style_kind)}" data-start="0" data-duration="{dur:.2f}">
-    {inner}
-  </main>
+<body>
+  <div id="root" data-composition-id="{html_mod.escape(template_id)}" data-start="0" data-width="{width}" data-height="{height}" data-fps="30" data-duration="{dur:.2f}" style="position:relative;width:100%;height:100%;overflow:hidden;">
+    <div class="orb a"></div>
+    <div class="orb b"></div>
+    <main class="stage {html_mod.escape(style_kind)}" data-start="0" data-duration="{dur:.2f}">
+      {inner}
+    </main>
+  </div>
 <script>{js}</script>
 </body>
 </html>"""
@@ -760,13 +762,16 @@ def hyperframes_render_project(folder, output, progress=lambda s: None):
     meta = loaded['meta']
     out = new_output(output)
     used_engine = 'manarah-deterministic-motion'
-    hf_cli = shutil.which('hyperframes')
-    if hf_cli:
+    try:
+        hf_cli = tool('hyperframes')
+    except Exception:
+        hf_cli = None
+    if hf_cli and os.environ.get('MANARAH_MOTION_RENDERER', 'auto') != 'ffmpeg':
         try:
             progress('HyperFrames CLI detected; attempting native HyperFrames render')
-            with tempfile.TemporaryDirectory(dir=out.parent, prefix='hf-cli-') as d:
+            with tempfile.TemporaryDirectory(dir=out.parent, prefix='hf-cli-', ignore_cleanup_errors=True) as d:
                 tmp = Path(d) / 'render.mp4'
-                run([hf_cli, 'render', '--output', str(tmp)], cwd=Path(folder), timeout=1800)
+                run([hf_cli, 'render', str(Path(folder)), '--output', str(tmp), '--low-memory-mode'], cwd=out.parent, timeout=1800)
                 if tmp.is_file() and tmp.stat().st_size > 0:
                     res = finalize(tmp, out)
                     used_engine = 'hyperframes-cli'

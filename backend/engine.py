@@ -4,10 +4,54 @@ from pathlib import Path
 
 PRESETS={'landscape':(1920,1080),'portrait':(1080,1920),'square':(1080,1080),'draft':(640,360),'uhd':(3840,2160),'preview_portrait':(360,640),'preview_square':(480,480)}
 
+def _known_windows_paths(name):
+    if os.name != 'nt':
+        return []
+    appdata = Path(os.environ.get('APPDATA', ''))
+    local = Path(os.environ.get('LOCALAPPDATA', ''))
+    home = Path.home()
+    prog = Path(os.environ.get('ProgramFiles', r'C:\Program Files'))
+    table = {
+        'ffmpeg': [Path(r'C:\ffmpeg\bin\ffmpeg.exe')],
+        'ffprobe': [Path(r'C:\ffmpeg\bin\ffprobe.exe')],
+        'blender': sorted(prog.glob('Blender Foundation/Blender */blender.exe'), reverse=True),
+        'hyperframes': [appdata / 'npm' / 'hyperframes.cmd', appdata / 'npm' / 'hyperframes.exe'],
+        'elevenlabs': [appdata / 'npm' / 'elevenlabs.cmd', appdata / 'npm' / 'elevenlabs.exe'],
+        'gemini': [appdata / 'npm' / 'gemini.cmd', appdata / 'npm' / 'gemini.exe'],
+        'codex': [local / 'Programs' / 'OpenAI' / 'Codex' / 'bin' / 'codex.exe', appdata / 'npm' / 'codex.cmd'],
+        'claude': [home / '.local' / 'bin' / 'claude.exe', appdata / 'npm' / 'claude.cmd'],
+        'node': [prog / 'nodejs' / 'node.exe'],
+        'git': [prog / 'Git' / 'cmd' / 'git.exe'],
+    }
+    return [str(p) for p in table.get(name, []) if p.is_file()]
+
+def _saved_custom_path(name):
+    import sqlite3
+    db_file = Path(os.environ.get('MANARAH_DB', str(Path.home() / '.manarah-projects.sqlite')))
+    if not db_file.is_file():
+        return None
+    try:
+        conn = sqlite3.connect(db_file)
+        try:
+            row = conn.execute('SELECT path FROM engine_paths WHERE engine_id=?', (name,)).fetchone()
+            if row and row[0] and Path(row[0]).is_file():
+                return row[0]
+        finally:
+            conn.close()
+    except Exception:
+        return None
+    return None
+
 def tool(name):
-    path=shutil.which(name)
-    if not path: raise RuntimeError(f'{name} not found on PATH')
-    return path
+    custom = _saved_custom_path(name)
+    if custom:
+        return custom
+    path = shutil.which(name)
+    if path:
+        return path
+    for cand in _known_windows_paths(name):
+        return cand
+    raise RuntimeError(f'{name} not found on PATH or standard install locations')
 
 def run(args, cwd=None, timeout=1800):
     p=subprocess.run(args,cwd=cwd,stdin=subprocess.DEVNULL,capture_output=True,encoding='utf-8',errors='replace',timeout=timeout)
