@@ -8,3 +8,5 @@
 - Not complete: full interactive composite timeline/keyframes, semantic speech analysis, built-in dependency/model downloader, fully automated generation from a prompt, native character rig and lip sync, neural VFX, GPU scheduler, OAuth, automatic artistic review and repair. No external engine has been certified end-to-end. Alpha is not the complete original production vision.
 
 Optional adapters added for Real-ESRGAN NCNN, RIFE NCNN and DeepFilterNet, 4K export preset, fixed winget package installs, GPU inventory and official ElevenLabs CLI login/TTS. They require user-installed compatible engines and are not externally verified. SAM2 and character/lip sync are not built in; use manually prepared ComfyUI workflows. No model downloads or remote costs without approval.
+
+Alpha.2 adds rendered full composite proxy preview preserving aspect ratio, two-position linear overlay animation, local style preset library, sequential batch exports, and a safety check for automatic cuts when timed overlays exist. These are not real-time full keyframes or a full job scheduler. External engines remain unverified; FFmpeg separately installed.

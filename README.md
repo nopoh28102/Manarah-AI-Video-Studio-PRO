@@ -1,4 +1,4 @@
-# Manarah AI Video Studio PRO — Electron rewrite (1.0.0-alpha.1)
+# Manarah AI Video Studio PRO — Electron rewrite (1.0.0-alpha.2)
 
 Electron + React + TypeScript desktop app. Python headless media workers, SQLite project storage and FFmpeg. Replaces the old Tkinter application; Git history preserves it.
 
@@ -10,3 +10,6 @@ The production panel exposes local motion cards, timed overlays and audio, rende
 See ARCHITECTURE.md for boundaries.
 
 Windows engine manager offers explicit winget installation for FFmpeg, Node, Blender, Ollama and Git. Real-ESRGAN/RIFE/DeepFilterNet adapters accept trusted installed executables and ingest their outputs. 4K preset available. These optional integrations still require actual hardware/provider validation.
+
+## Editing workflow
+Import sources, apply a template, approve automated cuts before adding timed layers, set overlay start/end coordinates, render a composite preview, then export a single MP4 or three aspect ratios. Preview is an actual rendered proxy, not live compositing. Tests cover animated overlay pixels and output timing.

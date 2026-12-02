@@ -7,6 +7,7 @@ from providers import eleven_voice,transcribe
 from production import inventory,process_clip,inspect_media,render_motion_project,render_blender,comfy_generate,launch_openmontage,launch_weftcut
 from intelligence import analyze,local_plan,collaborative_plan,reference_profile,render_review
 from mcp_bridge import catalog,tool_call
+from workflow import template,preview,prepare,batch,from_script
 from advanced import eleven_login,eleven_cli_voice,neural,install,extended_inventory
 
 def progress(s): print(s,file=sys.stderr,flush=True)
@@ -23,6 +24,10 @@ def execute(op,d):
     if op=='eleven_login': return eleven_login()
     if op=='neural':return neural(d['source'],d['output'],d['executable'],d['kind'],progress)
     if op=='render': return render_review(d['project'],d['output'],progress)
+    if op=='preview':return preview(d['project'],d['output'],progress)
+    if op=='template':return template(d['project'],d['name'])
+    if op=='batch':return batch(d['project'],d['outputs'],progress)
+    if op=='prepare':return prepare(d['project'],d.get('brief',''),d.get('agent','local'),d.get('model',''),progress)
     if op=='motion': return create_motion(d['scenes'],d['output'],d.get('preset','landscape'),d.get('seconds',4))
     if op=='analyze': return analyze(d['project'],d.get('model',''),progress=progress)
     if op=='plan':

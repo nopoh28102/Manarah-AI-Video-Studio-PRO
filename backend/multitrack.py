@@ -21,7 +21,7 @@ def layers(project,total):
             info=probe(p)
             if not any(s['codec_type']=='video' for s in info['streams']): raise ValueError('Overlay requires visual media')
             if not image and length>duration(info)+.02: raise ValueError('Overlay exceeds source duration')
-            result.append(dict(path=p,kind=kind,start=start,duration=length,image=image,x=number(layer.get('x',.05),0,.95),y=number(layer.get('y',.05),0,.95),width=number(layer.get('width',.30),.05,1)))
+            result.append(dict(path=p,kind=kind,start=start,duration=length,image=image,x=number(layer.get('x',.05),0,.95),y=number(layer.get('y',.05),0,.95),width=number(layer.get('width',.30),.05,1),end_x=number(layer.get('end_x',layer.get('x',.05)),0,.95),end_y=number(layer.get('end_y',layer.get('y',.05)),0,.95)))
         elif kind=='audio':
             info=probe(p)
             if not any(s['codec_type']=='audio' for s in info['streams']): raise ValueError('Audio layer has no audio')
@@ -44,7 +44,9 @@ def export_multitrack(project,output,progress=lambda x:None):
             if l['kind']=='overlay':
                 width=max(2,int(w*l['width'])//2*2); x=int(w*l['x']); y=int(h*l['y'])
                 filters.append(f'[{i}:v:0]trim=duration={length},setpts=PTS-STARTPTS+{a}/TB,scale={width}:-2,format=rgba[ov{i}]')
-                filters.append(f'[{v}][ov{i}]overlay=x={x}:y={y}:eof_action=pass:repeatlast=0:enable=between(t\\,{a}\\,{a+length})[v{i}]')
+                end_x=int(w*l['end_x']); end_y=int(h*l['end_y'])
+                expr_x=f'{x}+({end_x-x})*(t-{a})/{length}'; expr_y=f'{y}+({end_y-y})*(t-{a})/{length}'
+                filters.append(f'[{v}][ov{i}]overlay=x={expr_x}:y={expr_y}:eval=frame:eof_action=pass:repeatlast=0:enable=between(t\\,{a}\\,{a+length})[v{i}]')
                 v=f'v{i}'
             else:
                 delay=round(a*1000); filters.append(f'[{i}:a:0]atrim=duration={length},asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,volume={l["volume"]},adelay={delay}:all=1,apad[a{i}]'); aud.append(f'a{i}')
