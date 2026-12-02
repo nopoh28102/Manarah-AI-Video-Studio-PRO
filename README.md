@@ -1,4 +1,4 @@
-# Manarah AI Video Studio PRO — Electron rewrite (1.0.0-alpha.6)
+# Manarah AI Video Studio PRO — Electron rewrite (1.0.0-alpha.7)
 
 Electron + React + TypeScript desktop app. Python headless media workers, SQLite project storage and FFmpeg. Replaces the old Tkinter application; Git history preserves it.
 
@@ -24,3 +24,6 @@ Save reusable local profiles with reference, aligned alternate expression and op
 
 ## Captions
 Edit UTF-8 SRT timing and text in the Captions tab. Retime an original SRT through reordered cuts of one source. Multi-source timeline transcription extracts trimmed audio and offsets each cue to final edit; requires faster-whisper in source mode (packaged worker currently excludes it). The retime/roundtrip test is local and does not need a model.
+
+## Measured mastering and hardware encoding
+Quality tab measures integrated LUFS and true peak using FFmpeg. Two-pass normalization produces a separate MP4 while copying the video stream; verifies duration and reports before/after, not aesthetic repair. The encoder test actually encodes sample frames with CPU/NVENC/QSV/AMF. Select an available encoder for final transcode; filters/compositing remain CPU-based. No silent fallback or GPU guarantee.

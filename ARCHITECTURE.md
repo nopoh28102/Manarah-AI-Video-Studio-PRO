@@ -16,3 +16,5 @@ Storyboard pipeline: validated editable scene JSON, optional authenticated agent
 Alpha.4: OS-encrypted optional credential storage, job history with interrupted/cancelled/failed states, and real Electron renderer startup smoke test (pending CI). No persisted raw prompts or media in job history. No automatic resume or parallel job scheduler yet.
 
 Alpha.5: fixes PyInstaller name collision. Character library in SQLite, deterministic 2D audio-reactive expression renderer and local reference-conditioned ComfyUI adapter. Test validates active/quiet rendered pixels. No 3D rig editor, phoneme lip-sync or bundled neural character model; references require user consent on reopen.
+
+Alpha.7: measured audio QC, bounded two-pass loudness correction to -16 LUFS, before/after verification, and hardware encoder runtime probes/explicit final transcode. No artistic self-repair or complete GPU compositing pipeline.

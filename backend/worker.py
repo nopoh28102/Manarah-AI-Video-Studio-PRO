@@ -7,6 +7,7 @@ from providers import eleven_voice,transcribe
 from production import inventory,process_clip,inspect_media,render_motion_project,render_blender,comfy_generate,launch_openmontage,launch_weftcut
 from intelligence import analyze,local_plan,collaborative_plan,reference_profile,render_review
 from mcp_bridge import catalog,tool_call
+from manarah_mastering import measure_audio,mastering,encoder_inventory,transcode_hardware
 from captions import read_srt,save_srt,retime,project_captions
 from character_studio import animate_character,generate_character,validate_image
 from storyboard import draft,produce
@@ -28,6 +29,10 @@ def execute(op,d):
     if op=='captions_save':return save_srt(d['cues'],d['output'])
     if op=='captions_retime':return save_srt(retime(read_srt(d['path']),d['ranges']),d['output'])
     if op=='captions_project':return project_captions(d['project'],d['output'],d.get('model','small'),d.get('language','ar'),progress)
+    if op=='audio_measure':return measure_audio(d['path'])
+    if op=='audio_master':return mastering(d['source'],d['output'],progress)
+    if op=='encoders':return encoder_inventory(progress)
+    if op=='encode':return transcode_hardware(d['source'],d['output'],d['encoder'],progress)
     if op=='inventory': return extended_inventory()
     if op=='install': return install(d['kind'])
     if op=='eleven_login': return eleven_login()
