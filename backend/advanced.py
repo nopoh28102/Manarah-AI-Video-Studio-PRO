@@ -12,7 +12,7 @@ def extended_inventory():
         except Exception as e: result['gpu']=str(e)
     return result
 
-def setup_engines(core=True,detect=False,progress=lambda s:None):
+def setup_engines(core=True,detect=False,progress=lambda s:None,tools=False):
     if os.name!='nt':raise ValueError('Engine setup is Windows-only')
     script=Path(os.environ.get('MANARAH_ENGINE_SETUP','')).resolve(strict=True)
     if not script.is_file() or script.name!='setup-engines.ps1':raise RuntimeError('Setup script unavailable')
@@ -20,6 +20,7 @@ def setup_engines(core=True,detect=False,progress=lambda s:None):
     args=[tool('powershell'),'-NoProfile','-ExecutionPolicy','Bypass','-File',str(script)]
     if core:args+=['-CoreOnly']
     if detect:args+=['-DetectOnly']
+    if tools:args+=['-IncludeTools']
     stdout,stderr=run(args,timeout=7200)
     return {'log':(stdout+'\n'+stderr)[-12000:],'restart_required':not detect}
 

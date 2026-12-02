@@ -1,4 +1,4 @@
-param([switch]$CoreOnly,[switch]$DetectOnly)
+param([switch]$CoreOnly,[switch]$DetectOnly,[switch]$IncludeTools)
 $ErrorActionPreference='Continue'
 $ProgressPreference='SilentlyContinue'
 $logDir=Join-Path $env:LOCALAPPDATA 'ManarahStudio\setup'
@@ -57,6 +57,51 @@ foreach($engine in $engines) {
     if ($LASTEXITCODE -ne 0) {Write-Log "$($engine.Name): WinGet returned $LASTEXITCODE; check log and Settings";$failures++}
     else {Write-Log "$($engine.Name): installation command completed"}
     Refresh-Path
+}
+if ($IncludeTools) {
+    Refresh-Path
+    $npm=Get-Command npm.cmd -ErrorAction SilentlyContinue
+    if (!$npm) { $npm=Get-Command npm -ErrorAction SilentlyContinue }
+    $tools=@(
+        @{Name='Codex CLI';Command='codex';Package='@openai/codex'},
+        @{Name='Claude Code';Command='claude';Package='@anthropic-ai/claude-code'},
+        @{Name='ElevenLabs CLI';Command='elevenlabs';Package='@elevenlabs/cli'},
+        @{Name='HyperFrames';Command='hyperframes';Package='hyperframes'}
+    )
+    foreach($item in $tools) {
+        if (Get-Command $item.Command -ErrorAction SilentlyContinue) {Write-Log "$($item.Name): existing executable; skipped";continue}
+        if (!$npm) {Write-Log "$($item.Name): npm unavailable, restart and retry";if(!$DetectOnly){$failures++};continue}
+        $installed=(& $npm.Source list -g --depth=0 --json 2>$null | Out-String)
+        try { $parsed=$installed | ConvertFrom-Json; if ($parsed.dependencies.PSObject.Properties.Name -contains $item.Package) {Write-Log "$($item.Name): existing npm package; skipped";continue} } catch {}
+        if ($DetectOnly) {Write-Log "$($item.Name): missing";continue}
+        Write-Log "$($item.Name): installing from npm registry"
+        & $npm.Source install -g $item.Package --registry https://registry.npmjs.org/ --no-audit --no-fund
+        if ($LASTEXITCODE -ne 0) {Write-Log "$($item.Name): npm failed ($LASTEXITCODE)";$failures++}
+        Refresh-Path
+    }
+    # Install Remotion in a managed workspace, not in the user's existing projects.
+    $motion=Join-Path $env:LOCALAPPDATA 'ManarahStudio\engines\remotion'
+    $manifest=Join-Path $motion 'package.json'
+    if (Test-Path (Join-Path $motion 'node_modules\@remotion\cli\package.json')) {Write-Log 'Managed Remotion: already installed; skipped'}
+    elseif ($DetectOnly) {Write-Log 'Managed Remotion: not installed (existing user projects are untouched)'}
+    elseif ($npm) {
+        New-Item -ItemType Directory -Force $motion | Out-Null
+        if (!(Test-Path $manifest)) {'{"name":"manarah-managed-motion","private":true,"version":"1.0.0"}' | Set-Content -LiteralPath $manifest -Encoding ascii}
+        Push-Location $motion
+        try {
+            & $npm.Source install --save-exact remotion@4.0.548 '@remotion/cli@4.0.548' react@19 react-dom@19 --registry https://registry.npmjs.org/ --no-audit --no-fund
+            if ($LASTEXITCODE -ne 0) {$failures++;Write-Log 'Remotion installation failed'}
+            elseif (!(Test-Path 'src\index.tsx')) {
+                New-Item -ItemType Directory -Force src | Out-Null
+                @'
+import React from 'react';
+import {AbsoluteFill,Composition,registerRoot,useCurrentFrame,interpolate} from 'remotion';
+const Main=()=>{const frame=useCurrentFrame();const opacity=interpolate(frame,[0,15,100,120],[0,1,1,0],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});return <AbsoluteFill style={{background:'#111827',alignItems:'center',justifyContent:'center',color:'white',fontFamily:'Arial',fontSize:76,opacity}}>منارة | تعلم وتطور</AbsoluteFill>};
+registerRoot(()=> <Composition id="Main" component={Main} durationInFrames={120} fps={30} width={1920} height={1080}/>);
+'@ | Set-Content -LiteralPath 'src\index.tsx' -Encoding UTF8
+            }
+        } finally {Pop-Location}
+    }
 }
 Write-Log "Setup finished. Restart Studio to refresh inherited PATH. Models and account authentication are separate."
 if ($failures -gt 0) {exit 1}

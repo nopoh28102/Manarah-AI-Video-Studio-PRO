@@ -42,7 +42,7 @@ def execute(op,d):
     if op=='shorts_export':return export_short(d['source'],d['subtitles'],d['start'],d['end'],d['output'],d.get('fit','cover'),d.get('focus',.5),progress)
     if op=='project_manifest_write':return write_manifest(d['project'],d['name'],d['output'])
     if op=='project_manifest_read':return read_manifest(d['path'])
-    if op=='engine_setup':return setup_engines(bool(d.get('core',True)),bool(d.get('detect',False)),progress)
+    if op=='engine_setup':return setup_engines(bool(d.get('core',True)),bool(d.get('detect',False)),progress,bool(d.get('tools',False)))
     if op=='inventory': return extended_inventory()
     if op=='install': return install(d['kind'])
     if op=='eleven_login': return eleven_login()

@@ -21,6 +21,8 @@ def finalize(src,dest):
 def node_cli(project, package):
     root=Path(project).resolve(strict=True)
     base=root/'node_modules'/package
+    if not (base/'package.json').is_file() and package=='hyperframes' and os.name=='nt':
+        base=Path(os.environ.get('APPDATA',''))/'npm'/'node_modules'/package
     meta=json.loads((base/'package.json').read_text(encoding='utf-8'))
     bins=meta['bin']; entry=bins if isinstance(bins,str) else bins.get(package.split('/')[-1]) or next(iter(bins.values()))
     entry=(base/entry).resolve(strict=True)
