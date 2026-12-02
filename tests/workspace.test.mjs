@@ -1,0 +1,2 @@
+import test from'node:test';import assert from'node:assert/strict';import{normalizeLayout,resizeLayout,defaults}from'../src/workspace.mjs';
+test('workspace constraints and persistence',()=>{assert.equal(normalizeLayout({left:9999}).left,500);assert.equal(normalizeLayout({timeline:-1}).timeline,115);assert.equal(normalizeLayout({media:false,secondary:'audio',secondarySide:'right'}).media,false);assert.equal(resizeLayout(defaults,'timeline',50,1400,800).timeline,125);assert.equal(resizeLayout(defaults,'left',40,1400,800).left,285);});
