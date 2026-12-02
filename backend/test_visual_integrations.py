@@ -29,3 +29,22 @@ class IntegrationsTest(unittest.TestCase):
         self.assertTrue(r['reviewRequired'])
     def test_invalid_manim(self):
         with self.assertRaises(ValueError):render('python','title',[],0,10,5,'draft')
+
+    def test_batch_failure_is_not_approval(self):
+        from scientific_review import review_batch
+        def broken(*args): raise RuntimeError('offline')
+        r=review_batch([{'claim':'example claim','query':'example topic'}],review_one=broken)
+        self.assertEqual(r['reviews'][0]['status'],'review_failed')
+        self.assertTrue(r['reviews'][0]['reviewRequired'])
+
+    def test_manim_real_render_when_enabled(self):
+        import os, tempfile
+        from pathlib import Path
+        from engine import probe
+        if os.environ.get('MANARAH_TEST_MANIM')!='1': self.skipTest('Dedicated Manim runtime job')
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ,{'MANARAH_DB':str(Path(d)/'db.sqlite')}):
+            for template in ('process-2d','orbit-3d','network-3d','geometry-3d'):
+                r=render(template,'شرح توضيحي',['خطوة أولى','خطوة ثانية'],0,4,3,'draft')
+                output=r['scenes'][0]['output']
+                self.assertTrue(Path(output).is_file())
+                self.assertTrue(any(s['codec_type']=='video' for s in probe(output)['streams']))

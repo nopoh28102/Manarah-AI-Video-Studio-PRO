@@ -47,6 +47,7 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
   const [scienceClaim,setScienceClaim] = useState('');
   const [scienceQuery,setScienceQuery] = useState('');
   const [scienceProvider,setScienceProvider] = useState('local-deterministic');
+  const [batchReview,setBatchReview] = useState<any>(null);
   const [scienceResult,setScienceResult] = useState<any>(null);
   const [stockQuery,setStockQuery] = useState('');
   const [stockRows,setStockRows] = useState<any[]>([]);
@@ -330,17 +331,25 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
             <button disabled={p.busy || total < 2} onClick={async()=>{
               setVisualPlan([]);
               await p.onRunJob('visual_plan',{project:p.project,subtitles:visualSrt||p.project.subtitles||undefined,density:visualDensity,provider:visualProvider},(r:any)=>{
-                setVisualPlan((r.scenes||[]).map((s:any)=>({...s,selected:true})));setVisualProjectKey(projectKey);
+                setBatchReview(null);setVisualPlan((r.scenes||[]).map((s:any)=>({...s,selected:true})));setVisualProjectKey(projectKey);
                 p.onMessage(tr('تم إعداد المشاهد للمراجعة','Visual plan ready for review'));
               });
             }}>{tr('تحليل وتخطيط الشروحات','Analyze & plan visuals')}</button>
             {visualPlan.length > 0 && <>
+              <p>{tr('مراجعة جماعية: حدد 1–6 مشاهد عامة، واضبط كلمات البحث لكل مشهد. لا ترسل معلومات شخصية.','Batch review: select 1–6 public scenes and set search terms for each. Never send personal data.')}</p>
+              <label>{tr('محرك مراجعة الأدلة','Evidence review engine')}<select value={scienceProvider} onChange={e=>{setScienceProvider(e.target.value);setBatchReview(null);}}><option value="local-deterministic">{tr('الأدلة فقط','Evidence only')}</option><option value="codex">Codex CLI</option><option value="claude">Claude CLI</option><option value="gemini">Gemini CLI</option></select></label>
+              <button disabled={p.busy||visualPlan.filter(s=>s.selected).length<1||visualPlan.filter(s=>s.selected).length>6} onClick={()=>{
+                const jobs=visualPlan.filter(s=>s.selected).map(s=>({claim:[s.title,...s.items].join(' — '),query:s.evidenceQuery||s.title}));
+                setBatchReview(null);void p.onRunJob('scientific_review_batch',{scenes:jobs,provider:scienceProvider},(r:any)=>setBatchReview(r));
+              }}>{tr('مراجعة الشروحات المختارة بالأدلة','Review selected explainers against evidence')}</button>
+              {batchReview && <div>{batchReview.reviews.map((r:any,i:number)=><div key={i}><strong>{r.claim}</strong><small>{r.status} · {r.notes}</small>{r.sources.map((s:any)=><div key={s.id}><small>{s.title} · PMID {s.id}</small><input readOnly value={s.url}/></div>)}</div>)}<small>{tr('كل النتائج تتطلب مراجعة بشرية','All results require human review')}</small></div>}
               {visualPlan.map((s,i)=><div className="card-section" key={i}>
                 <label><input type="checkbox" checked={s.selected} disabled={p.busy} onChange={e=>setVisualPlan(v=>v.map((x,j)=>j===i?{...x,selected:e.target.checked}:x))}/>{s.start.toFixed(1)}s · {s.duration.toFixed(1)}s · {s.templateId}</label>
                 <small>{s.excerpt}</small>
+                <input aria-label="Evidence search terms" placeholder={tr('كلمات بحث علمية إنجليزية','English evidence search terms')} value={s.evidenceQuery||''} disabled={p.busy} onChange={e=>{setBatchReview(null);setVisualPlan(v=>v.map((x,j)=>j===i?{...x,evidenceQuery:e.target.value}:x));}}/>
                 <button disabled={p.busy} onClick={()=>{setScienceClaim([s.title,...s.items].join(' — '));setScienceResult(null);}}>{tr('إرسال الادعاء للمراجعة العلمية','Review this claim')}</button>
-                <input aria-label="Visual title" value={s.title} maxLength={80} disabled={p.busy} onChange={e=>setVisualPlan(v=>v.map((x,j)=>j===i?{...x,title:e.target.value}:x))}/>
-                <textarea aria-label="Visual items" value={s.items.join('\n')} disabled={p.busy} onChange={e=>setVisualPlan(v=>v.map((x,j)=>j===i?{...x,items:e.target.value.split('\n').slice(0,3)}:x))}/>
+                <input aria-label="Visual title" value={s.title} maxLength={80} disabled={p.busy} onChange={e=>{setBatchReview(null);setVisualPlan(v=>v.map((x,j)=>j===i?{...x,title:e.target.value}:x));}}/>
+                <textarea aria-label="Visual items" value={s.items.join('\n')} disabled={p.busy} onChange={e=>{setBatchReview(null);setVisualPlan(v=>v.map((x,j)=>j===i?{...x,items:e.target.value.split('\n').slice(0,3)}:x));}}/>
               </div>)}
               <label><input type="checkbox" checked={visualFull} onChange={e=>setVisualFull(e.target.checked)}/>{tr('شروحات بملء الشاشة','Full-frame cutaways')}</label>
               <button disabled={p.busy || visualProjectKey!==projectKey || !visualPlan.some(s=>s.selected)} onClick={()=>void p.onRunJob('visual_render',{scenes:visualPlan.filter(s=>s.selected),total,preset:p.project.preset},(r:any)=>{

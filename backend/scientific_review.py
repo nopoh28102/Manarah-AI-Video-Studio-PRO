@@ -49,3 +49,20 @@ def review(claim,query,provider='local-deterministic',lookup=evidence,ask=None):
     if status not in ('supports','contradicts','mixed','insufficient_evidence'): return result
     result.update(status='ai_'+status, citedIds=list(dict.fromkeys(ids)),notes=plain(response.get('notes'),1200))
     return result
+
+def review_batch(scenes,provider='local-deterministic',progress=lambda s:None,review_one=review):
+    if not isinstance(scenes,list) or not 1<=len(scenes)<=6: raise ValueError('Select 1–6 scenes for each evidence review batch')
+    if provider not in ('local-deterministic','codex','claude','gemini'): raise ValueError('Unsupported reviewer')
+    jobs=[]
+    for s in scenes:
+        if not isinstance(s,dict) or not isinstance(s.get('claim'),str) or not isinstance(s.get('query'),str) or len(s['query'].strip())<3:
+            raise ValueError('Each scene requires public claim and search terms')
+        jobs.append((s['claim'],s['query']))
+    results=[]
+    for i,(claim,query) in enumerate(jobs):
+        progress(f'Evidence review {i+1}/{len(jobs)}')
+        try:
+            results.append(review_one(claim,query,provider))
+        except Exception:
+            results.append({'claim':plain(claim,600),'status':'review_failed','sources':[],'reviewRequired':True,'notes':'Provider unavailable or returned invalid data. No scientific conclusion.'})
+    return {'reviews':results,'reviewRequired':True}
