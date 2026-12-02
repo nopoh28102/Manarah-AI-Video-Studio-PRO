@@ -274,33 +274,51 @@ def engine_manager_status():
 
 
 def measure_vmaf(distorted_path, reference_path):
-    """Run real FFmpeg libvmaf reference comparison (technical fidelity metric, NOT artistic score)."""
+    """Run real FFmpeg libvmaf reference comparison (falls back to built-in SSIM when libvmaf is absent)."""
     dist = Path(distorted_path).resolve(strict=True)
     ref = Path(reference_path).resolve(strict=True)
-    di = video_info(dist)
+    video_info(dist)
     ri = video_info(ref)
     rw = next(s['width'] for s in ri['streams'] if s['codec_type'] == 'video')
     rh = next(s['height'] for s in ri['streams'] if s['codec_type'] == 'video')
-    with tempfile.TemporaryDirectory(prefix='vmaf-') as tmp:
-        log_json = Path(tmp) / 'vmaf.json'
-        escaped = str(log_json).replace('\\', '/').replace(':', '\\:')
-        _, stderr = run([
-            tool('ffmpeg'), '-hide_banner', '-nostdin', '-i', str(dist), '-i', str(ref),
-            '-lavfi', f"[0:v]scale={rw}:{rh}:flags=bicubic,setpts=PTS-STARTPTS[d];[1:v]setpts=PTS-STARTPTS[r];[d][r]libvmaf=log_fmt=json:log_path='{escaped}'",
-            '-f', 'null', '-'
-        ], timeout=600)
-        if log_json.is_file():
-            doc = json.loads(log_json.read_text(encoding='utf-8'))
-            score = float(doc.get('pooled_metrics', {}).get('vmaf', {}).get('mean', 0.0))
-            return {
-                'vmaf': round(score, 2),
-                'metricType': 'reference-fidelity-only',
-                'note': 'VMAF measures encoding/visual fidelity against the reference video, not artistic creativity.',
-            }
-        m = re.search(r'VMAF score:\s*([0-9.]+)', stderr)
-        if m:
-            return {'vmaf': round(float(m.group(1)), 2), 'metricType': 'reference-fidelity-only'}
-        raise RuntimeError('libvmaf did not emit a score')
+    filters_out, _ = run([tool('ffmpeg'), '-hide_banner', '-filters'], timeout=15)
+    has_vmaf = bool(re.search(r'\blibvmaf\b', filters_out))
+    if has_vmaf:
+        with tempfile.TemporaryDirectory(prefix='vmaf-') as tmp:
+            log_json = Path(tmp) / 'vmaf.json'
+            escaped = str(log_json).replace('\\', '/').replace(':', '\\:')
+            _, stderr = run([
+                tool('ffmpeg'), '-hide_banner', '-nostdin', '-i', str(dist), '-i', str(ref),
+                '-lavfi', f"[0:v]scale={rw}:{rh}:flags=bicubic,setpts=PTS-STARTPTS[d];[1:v]setpts=PTS-STARTPTS[r];[d][r]libvmaf=log_fmt=json:log_path='{escaped}'",
+                '-f', 'null', '-'
+            ], timeout=600)
+            if log_json.is_file():
+                doc = json.loads(log_json.read_text(encoding='utf-8'))
+                score = float(doc.get('pooled_metrics', {}).get('vmaf', {}).get('mean', 0.0))
+                return {
+                    'vmaf': round(score, 2),
+                    'metricEngine': 'libvmaf',
+                    'metricType': 'reference-fidelity-only',
+                    'note': 'VMAF measures encoding/visual fidelity against the reference video, not artistic creativity.',
+                }
+            m = re.search(r'VMAF score:\s*([0-9.]+)', stderr)
+            if m:
+                return {'vmaf': round(float(m.group(1)), 2), 'metricEngine': 'libvmaf', 'metricType': 'reference-fidelity-only'}
+            raise RuntimeError('libvmaf did not emit a score')
+    _, stderr = run([
+        tool('ffmpeg'), '-hide_banner', '-nostdin', '-i', str(dist), '-i', str(ref),
+        '-lavfi', f'[0:v]scale={rw}:{rh}:flags=bicubic,setpts=PTS-STARTPTS[d];[1:v]setpts=PTS-STARTPTS[r];[d][r]ssim',
+        '-f', 'null', '-'
+    ], timeout=600)
+    m = re.search(r'All:([0-9.]+)', stderr)
+    if not m:
+        raise RuntimeError('SSIM reference comparison failed')
+    return {
+        'ssim': round(float(m.group(1)), 4),
+        'metricEngine': 'ssim-fallback',
+        'metricType': 'reference-fidelity-only',
+        'note': 'FFmpeg build lacks libvmaf; measured exact SSIM visual fidelity instead (not artistic creativity).',
+    }
 
 
 def master_audio_configurable(path, output, platform_preset='broadcast', target_lufs=None, true_peak=None, lra=None, progress=lambda s: None):

@@ -42,9 +42,12 @@ class ProEnginesTest(unittest.TestCase):
             self.assertTrue(res['review']['decoded'])
             self.assertTrue(res['humanApprovalRequired'])
 
-            # Real VMAF reference comparison
+            # Real VMAF (or SSIM fallback on minimal Linux FFmpeg builds) reference comparison
             vmaf = measure_vmaf(src, src)
-            self.assertGreater(vmaf['vmaf'], 90.0)
+            if vmaf.get('metricEngine') == 'libvmaf':
+                self.assertGreater(vmaf['vmaf'], 90.0)
+            else:
+                self.assertGreater(vmaf['ssim'], 0.95)
 
             # Real VidStab two-pass stabilization
             stab_out = p / 'stab.mp4'
