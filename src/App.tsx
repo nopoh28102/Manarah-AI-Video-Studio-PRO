@@ -337,6 +337,21 @@ export default function App() {
     patchProject({ tracks: sorted.map((t, i) => ({ ...t, order: i })) });
   }
 
+  function handleIngestVisuals(r: any, fullFrame: boolean) {
+    const scenes = (r?.scenes || []).filter((s: any) => s.media && s.duration > 0);
+    if (!scenes.length) return;
+    const layers: Layer[] = scenes.map((s: any) => {
+      remember({ ...s.media, duration: s.duration });
+      return { id: 'visual-' + crypto.randomUUID(), trackId: 'trk-motion-1', kind: 'motion',
+        path: s.media.path, label: s.title, start: s.start, duration: s.duration,
+        x: fullFrame ? 0 : 0.55, y: fullFrame ? 0 : 0.06, width: fullFrame ? 1 : 0.4,
+        opacity: 1, visible: true, keyframes: [], engineMetadata: s.engineMetadata };
+    });
+    patchProject({ layers: [...project.layers, ...layers] });
+    setSelectedLayer(project.layers.length);
+    message('Added ' + layers.length + ' editable timed visual overlays');
+  }
+
   function handleIngestRendered(r: any, label?: string) {
     if (!r?.media || !r?.duration) return;
     remember({ ...r.media, duration: r.duration });
@@ -534,6 +549,7 @@ export default function App() {
               onDeleteLayer={(i) => { patchProject({ layers: project.layers.filter((_, idx) => idx !== i) }); setSelectedLayer(-1); }}
               onRunJob={runJob}
               onIngestRendered={handleIngestRendered}
+               onIngestVisuals={handleIngestVisuals}
               onSetMotionHtml={(html) => { setMotionHtml(html); setMonitorMode('motion'); }}
               onLoadProject={(pr, nm) => { setProject(pr); if (nm) setProjectName(nm); }}
               onMessage={message}

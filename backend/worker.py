@@ -62,7 +62,11 @@ def db():
     connection.execute('CREATE TABLE IF NOT EXISTS projects (name TEXT PRIMARY KEY, data TEXT NOT NULL, updated REAL NOT NULL)')
     return connection
 
+from visual_explainer import plan_project as visual_plan, render_scenes as visual_render
+
 def execute(op,d):
+    if op=='visual_plan':return visual_plan(d['project'],d.get('subtitles'),d.get('density',3),d.get('provider','local-deterministic'),progress)
+    if op=='visual_render':return visual_render(d['scenes'],d['total'],d.get('preset','landscape'),progress)
     if op=='probe':
         x=probe(d['path']);return {'duration':duration(x),'streams':x['streams']}
     # Universal Timeline Bridge v2 & OTIO

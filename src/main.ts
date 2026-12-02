@@ -91,6 +91,7 @@ const operations = new Set([
   // Viral Reels Engine, SFX Library, 99Sounds Packs, Opus Motion Library & Auto Sound Design
   'sfx_catalog', 'sfx_pack_register', 'sfx_pack_list', 'sfx_browse', 'auto_sfx',
   'viral_catalog', 'viral_scene_html', 'viral_reel_assemble',
+  'visual_plan', 'visual_render',
   'opus_status', 'opus_catalog', 'opus_suggest', 'opus_render', 'opus_recipe_render',
 ]);
 
@@ -260,6 +261,12 @@ function worker(op: string, data: any) {
             value.media = register(requested);
           } else if (authorized(value.output) && existsSync(value.output)) {
             value.media = register(value.output);
+          }
+        }
+        if (op === 'visual_render' && Array.isArray(value?.scenes)) {
+          for (const scene of value.scenes) {
+            if (!scene.output || !isManagedMotionPath(scene.output) || !existsSync(scene.output)) throw Error('Invalid managed visual output');
+            scene.media = register(scene.output);
           }
         }
         // Register generated scene assets for one_prompt_produce so timeline can play them immediately

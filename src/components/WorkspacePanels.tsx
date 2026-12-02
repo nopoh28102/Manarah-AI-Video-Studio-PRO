@@ -21,6 +21,7 @@ interface WorkspacePanelsProps {
   onDeleteLayer: (index: number) => void;
   onRunJob: <T = any>(op: string, data: any, onDone?: (r: T) => void) => Promise<T | undefined>;
   onIngestRendered: (r: any, label?: string) => void;
+  onIngestVisuals: (r: any, fullFrame: boolean) => void;
   onSetMotionHtml: (html: string) => void;
   onLoadProject: (p: ProjectV2, name?: string) => void;
   onMessage: (s: string) => void;
@@ -33,6 +34,16 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
   const clip = p.project.clips[p.selectedClip];
   const layer = p.project.layers[p.selectedLayer];
   const total = totalTimelineDuration(p.project.clips);
+
+  const [visualPlan, setVisualPlan] = useState<any[]>([]);
+  const [visualSrt, setVisualSrt] = useState('');
+  const [visualDensity, setVisualDensity] = useState(3);
+  const [visualProvider, setVisualProvider] = useState('local-deterministic');
+  const [visualFull, setVisualFull] = useState(false);
+  const [visualProjectKey, setVisualProjectKey] = useState('');
+  const projectKey = JSON.stringify([p.project.clips, p.project.preset]);
+  const visualAr = p.lang === 'ar';
+  const tr = (ar: string, en: string) => visualAr ? ar : en;
 
   // Local studio state
   const [templates, setTemplates] = useState<any[]>([]);
@@ -259,6 +270,46 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
       </div>
 
       <div className="inspector-scroll">
+        {(p.mode === 'motion' || p.mode === 'ai') && (
+          <div className="card-section">
+            <div className="sec-title"><Sparkles size={13} /> {tr('الشروحات البصرية الذكية','Auto Visual Explainer')}</div>
+            <p>{tr('حوّل الكلام إلى مشاهد داعمة متزامنة. راجع الدقة العلمية قبل الإدراج.','Turn narration into timed visual inserts. Review factual accuracy before insertion.')}</p>
+            <button disabled={p.busy} onClick={async () => {
+              const picked = await api.pick('srt');
+              if (picked?.[0]) { setVisualSrt(picked[0].path); setVisualPlan([]); }
+            }}>{tr('استيراد SRT متزامن','Import timeline-aligned SRT')}</button>
+            <small>{visualSrt || p.project.subtitles || tr('بدون SRT: تفريغ صوت المشروع محلياً','No SRT: transcribe project locally')}</small>
+            {visualSrt && <button disabled={p.busy} onClick={() => {setVisualSrt('');setVisualPlan([]);}}>{tr('إزالة SRT','Clear SRT')}</button>}
+            <label>{tr('المشاهد لكل دقيقة','Scenes per minute')}<input type="number" min={1} max={8} value={visualDensity} onChange={e=>setVisualDensity(Math.max(1,Math.min(8,Math.round(+e.target.value)||1)))}/></label>
+            <label>{tr('محرك التخطيط','Planning engine')}
+              <select value={visualProvider} onChange={e=>{setVisualProvider(e.target.value);setVisualPlan([]);}}>
+                <option value="local-deterministic">{tr('محلي — قواعد مفاهيمية','Offline — concept rules')}</option>
+                <option value="codex">Codex CLI</option><option value="claude">Claude CLI</option><option value="gemini">Gemini CLI</option>
+              </select>
+            </label>
+            {visualProvider !== 'local-deterministic' && <p>{tr('اختيار التخطيط يرسل مقتطفات النص إلى المحرك المحدد. لا تستخدمه مع بيانات مرضى أو أطفال حساسة.','Planning sends transcript excerpts to the selected provider. Do not use with sensitive patient or child data.')}</p>}
+            <button disabled={p.busy || total < 2} onClick={async()=>{
+              setVisualPlan([]);
+              await p.onRunJob('visual_plan',{project:p.project,subtitles:visualSrt||p.project.subtitles||undefined,density:visualDensity,provider:visualProvider},(r:any)=>{
+                setVisualPlan((r.scenes||[]).map((s:any)=>({...s,selected:true})));setVisualProjectKey(projectKey);
+                p.onMessage(tr('تم إعداد المشاهد للمراجعة','Visual plan ready for review'));
+              });
+            }}>{tr('تحليل وتخطيط الشروحات','Analyze & plan visuals')}</button>
+            {visualPlan.length > 0 && <>
+              {visualPlan.map((s,i)=><div className="card-section" key={i}>
+                <label><input type="checkbox" checked={s.selected} disabled={p.busy} onChange={e=>setVisualPlan(v=>v.map((x,j)=>j===i?{...x,selected:e.target.checked}:x))}/>{s.start.toFixed(1)}s · {s.duration.toFixed(1)}s · {s.templateId}</label>
+                <small>{s.excerpt}</small>
+                <input aria-label="Visual title" value={s.title} maxLength={80} disabled={p.busy} onChange={e=>setVisualPlan(v=>v.map((x,j)=>j===i?{...x,title:e.target.value}:x))}/>
+                <textarea aria-label="Visual items" value={s.items.join('\n')} disabled={p.busy} onChange={e=>setVisualPlan(v=>v.map((x,j)=>j===i?{...x,items:e.target.value.split('\n').slice(0,3)}:x))}/>
+              </div>)}
+              <label><input type="checkbox" checked={visualFull} onChange={e=>setVisualFull(e.target.checked)}/>{tr('شروحات بملء الشاشة','Full-frame cutaways')}</label>
+              <button disabled={p.busy || visualProjectKey!==projectKey || !visualPlan.some(s=>s.selected)} onClick={()=>void p.onRunJob('visual_render',{scenes:visualPlan.filter(s=>s.selected),total,preset:p.project.preset},(r:any)=>{
+                p.onIngestVisuals(r,visualFull);setVisualPlan([]);
+              })}>{tr('رندر وإدراج المشاهد المختارة','Render & insert selected visuals')}</button>
+              {visualProjectKey!==projectKey && <small>{tr('تغير المشروع؛ أعد التحليل','Timeline changed; re-plan before insertion')}</small>}
+            </>}
+          </div>
+        )}
         {/* 1. EDITING WORKSPACE */}
         {p.mode === 'editing' && (
           <>
