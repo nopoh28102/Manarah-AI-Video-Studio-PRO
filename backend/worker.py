@@ -7,6 +7,7 @@ from providers import eleven_voice,transcribe
 from production import inventory,process_clip,inspect_media,render_motion_project,render_blender,comfy_generate,launch_openmontage,launch_weftcut
 from intelligence import analyze,local_plan,collaborative_plan,reference_profile,render_review
 from mcp_bridge import catalog,tool_call
+from ai_production import semantic_context,team_plan,quality_repair
 from manarah_projects import save_version,list_versions,get_version,write_manifest,read_manifest
 from manarah_shorts import candidates,export_short
 from manarah_stt import status as speech_status,install_speech
@@ -43,6 +44,9 @@ def execute(op,d):
     if op=='project_manifest_write':return write_manifest(d['project'],d['name'],d['output'])
     if op=='project_manifest_read':return read_manifest(d['path'])
     if op=='engine_setup':return setup_engines(bool(d.get('core',True)),bool(d.get('detect',False)),progress,bool(d.get('tools',False)))
+    if op=='semantic_context':return semantic_context(d['project'],d.get('vision',''),bool(d.get('speech',False)),progress=progress)
+    if op=='team_plan':return team_plan(d['project'],d['brief'],d.get('provider','both'),d.get('vision',''),bool(d.get('speech',False)),d.get('model',''),progress)
+    if op=='quality_repair':return quality_repair(d['project'],d['output'],progress)
     if op=='inventory': return extended_inventory()
     if op=='install': return install(d['kind'])
     if op=='eleven_login': return eleven_login()

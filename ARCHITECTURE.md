@@ -30,3 +30,5 @@ Alpha.11: fingerprinted bounded rendered preview cache and end-to-end packaged E
 Alpha.13 adds versioned project saves, local recovery and manifest interchange. Tests verify history de-duplication, roundtrip and no overwrite. Recovery is not a guarantee against disk failure; source files remain separate.
 
 Alpha.14: bounded local media stream using file byte ranges, content types and authorization registry. Node tests cover partial content, invalid range, HEAD and unsupported file type. No network media access.
+
+Alpha.20: evidence-based 8-role team uses local Ollama or authenticated CLI; scene-aware periodic samples and optional timestamped ASR on all selected ranges; typed, validated final editing decisions only. Technical render/measure/repair/compare loop retains the better candidate. Mocked agent tests verify orchestration; real CLI and vision/ASR inference remain unverified. No autonomous artistic repair.
