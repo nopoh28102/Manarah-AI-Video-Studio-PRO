@@ -5,7 +5,7 @@ py -3.12 -m pip install pyinstaller==6.11.1
 Assert-Exit
 py -3.12 -m unittest -v
 Assert-Exit
-py -3.12 -m PyInstaller --noconfirm --onedir --windowed --name ManarahStudio --exclude-module faster_whisper full_studio.py
+py -3.12 -m PyInstaller --noconfirm --onedir --windowed --name ManarahStudio --exclude-module faster_whisper studio_app.py
 Assert-Exit
 $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
 if (!(Test-Path $iscc)) { throw 'Install Inno Setup 6 first.' }

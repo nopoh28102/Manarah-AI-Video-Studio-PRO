@@ -1,6 +1,6 @@
 [Setup]
 AppName=Manarah AI Video Studio PRO
-AppVersion=0.4.0
+AppVersion=0.5.0
 AppId=ManarahStudioPRO
 DefaultDirName={localappdata}\Programs\ManarahStudio
 DefaultGroupName=Manarah Studio
