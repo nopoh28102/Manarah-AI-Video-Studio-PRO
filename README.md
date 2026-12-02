@@ -1,4 +1,4 @@
-# Manarah AI Video Studio PRO — Electron rewrite (1.0.0-alpha.19)
+# Manarah AI Video Studio PRO — Electron rewrite (1.0.0-alpha.21)
 
 Electron + React + TypeScript desktop app. Python headless media workers, SQLite project storage and FFmpeg. Replaces the old Tkinter application; Git history preserves it.
 
@@ -55,3 +55,6 @@ The optional setup also detects and installs ComfyUI Desktop via its registered 
 Optional CLI bootstrap checks existing Codex/Claude/ElevenLabs/HyperFrames commands or npm registrations before installing missing official npm packages. It creates a dedicated Remotion workspace and sample composition (does not overwrite existing projects). Managed Remotion install and render require external npm dependencies and are not yet verified end-to-end. Models, OpenMontage/WeftCut and neural VFX binaries are not automatically installed.
 
 Import now checks FFmpeg/FFprobe availability before opening media and directs missing dependencies to Settings. Engine health cards distinguish discovered commands from missing commands; authentication and models are separately verified.
+
+## Neural character tools
+Hunyuan3D-2.1 local API at 127.0.0.1:8081 converts selected images to validated GLB mesh files. Blender 4.x renders a mesh turntable into MP4. MuseTalk v1.5 takes an authorized image/video and dialogue audio; select its installed checkout and environment's python.exe. The app stages sanitized relative input names and verifies output video/audio duration. GPU inference/model installs, rigging, full-body motion and actual neural results are not verified in CI. The mesh test uses a simulated local API, not model inference.
