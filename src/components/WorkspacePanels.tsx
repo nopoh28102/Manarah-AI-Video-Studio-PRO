@@ -50,6 +50,10 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
   const [directorScience,setDirectorScience] = useState(false);
   const [directorVoice,setDirectorVoice] = useState('');
   const [directorApproved,setDirectorApproved] = useState(false);
+  const [directorCamera,setDirectorCamera] = useState('');
+  const [directorReference,setDirectorReference] = useState('');
+  const [directorSearch,setDirectorSearch] = useState<Record<number,string>>({});
+  const [directorCandidates,setDirectorCandidates] = useState<Record<number,any>>({});
   const [directorCreative,setDirectorCreative] = useState('');
   const [directorCharacter,setDirectorCharacter] = useState<any>({});
   const [directorVision,setDirectorVision] = useState('');
@@ -314,8 +318,15 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
           <textarea value={directorBrief} maxLength={8000} placeholder={tr('الهدف الإخراجي أو السيناريو؛ في الوضع المحلي كل فقرة مشهد','Creative brief or script; offline mode uses one scene per paragraph')} disabled={p.busy} onChange={e=>{setDirectorBrief(e.target.value);setDirectorPlan(null);setDirectorApproved(false);}}/>
           <select value={directorProvider} disabled={p.busy} onChange={e=>{setDirectorProvider(e.target.value);setDirectorPlan(null);setDirectorApproved(false);}}><option value="local-deterministic">{tr('محلي — قواعد ونص المستخدم','Offline rules / supplied script')}</option><option value="codex">Codex CLI</option><option value="claude">Claude CLI</option><option value="gemini">Gemini CLI</option></select>
           {directorMode==='raw'&&<><label className="check-row"><input type="checkbox" checked={directorTrim} disabled={p.busy} onChange={e=>{setDirectorTrim(e.target.checked);setDirectorPlan(null);}}/>{tr('قص الصمت الطويل بحذر','Conservative long silence trimming')}</label><label className="check-row"><input type="checkbox" checked={directorTherapy} disabled={p.busy} onChange={e=>{setDirectorTherapy(e.target.checked);setDirectorPlan(null);}}/>{tr('حماية فترات الانتظار العلاجية','Protect therapeutic pauses')}</label><label className="check-row"><input type="checkbox" checked={directorSTT} disabled={p.busy} onChange={e=>{setDirectorSTT(e.target.checked);setDirectorPlan(null);}}/>{tr('تفريغ الصوت محلياً إذا لم توجد ترجمة','Local transcription if no captions')}</label><input value={directorVision} disabled={p.busy} placeholder={tr('نموذج رؤية Ollama محلي (اختياري)','Local Ollama vision model (optional)')} onChange={e=>{setDirectorVision(e.target.value);setDirectorPlan(null);}}/></>}
+          {directorMode==='raw'&&<div className="mini-card">
+            <button disabled={p.busy||directorTherapy} onClick={async()=>{const a=await pickOne('exe');if(a){setDirectorCamera(a.path);setDirectorPlan(null);}}}>{directorCamera||tr('اختياري: Python مزود بـ OpenCV لتتبع الوجه','Optional: choose Python with OpenCV for face reframing')}</button>
+            {directorCamera&&<button disabled={p.busy} onClick={()=>{setDirectorCamera('');setDirectorPlan(null);}}>{tr('إيقاف التتبع','Disable tracking')}</button>}
+            <small>{tr('التتبع محلي، يتوقف مع تعدد الوجوه أو في الوضع العلاجي. المعاينة الدقيقة بعد الرندر.','Local tracking; disabled for multiple faces/therapy mode. Exact preview after render.')}</small>
+            <button disabled={p.busy} onClick={async()=>{const a=await pickOne('video');if(a){setDirectorReference(a.path);setDirectorPlan(null);}}}>{directorReference||tr('اختيار فيديو مرجعي للألوان (اختياري)','Optional reference video for color style')}</button>
+            {directorReference&&<button disabled={p.busy} onClick={()=>{setDirectorReference('');setDirectorPlan(null);}}>Clear reference</button>}
+          </div>}
           {directorProvider!=='local-deterministic'&&<small>{tr('المحرك السحابي يستقبل النص؛ لا تستخدم بيانات شخصية أو علاجية حساسة.','Cloud planning sends text; never use sensitive patient data.')}</small>}
-          <button disabled={p.busy||(directorMode==='raw'?total<2:!directorBrief.trim())} onClick={()=>{setDirectorPlan(null);setDirectorApproved(false);setDirectorResult(null);void p.onRunJob(directorMode==='raw'?'director_plan_raw':'director_plan_idea',{project:p.project,brief:directorBrief,provider:directorProvider,preset:p.project.preset,trim:directorTrim,transcribe:directorSTT,therapy:directorTherapy,vision:directorVision,density:3},(r:any)=>{setDirectorPlan(r);setDirectorKey(JSON.stringify(p.project));});}}>{tr('تحليل وإعداد خطة إخراج','Analyze & build production plan')}</button>
+          <button disabled={p.busy||(directorMode==='raw'?total<2:!directorBrief.trim())} onClick={()=>{setDirectorPlan(null);setDirectorApproved(false);setDirectorResult(null);void p.onRunJob(directorMode==='raw'?'director_plan_raw':'director_plan_idea',{project:p.project,brief:directorBrief,provider:directorProvider,preset:p.project.preset,trim:directorTrim,transcribe:directorSTT,therapy:directorTherapy,vision:directorVision,executable:directorCamera||undefined,reference:directorReference||undefined,density:3},(r:any)=>{setDirectorPlan(r);setDirectorCandidates({});setDirectorSearch({});setDirectorKey(JSON.stringify(p.project));});}}>{tr('تحليل وإعداد خطة إخراج','Analyze & build production plan')}</button>
           {directorPlan && <>
             <small>{directorPlan.notes?.join(' · ')}</small>
             {directorPlan.analysis&&<small>{directorPlan.analysis.editingPlan?.protectedTherapeuticSpans?.length||0} protected spans · {directorPlan.project.clips.length} clips after planning</small>}
@@ -333,6 +344,13 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
                 if(a){setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,[k]:a.path}:x)}));}
               }}>{s.workflow||s.source||s.audio||tr('اختر الملف أو صوت الحوار','Choose file or dialogue audio')}</button>}
               {s.route==='local-media'&&<button disabled={p.busy} onClick={async()=>{const a=await pickOne('overlay');if(a){setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,path:a.path}:x)}));}}}>{s.path||tr('اختر ملفاً','Choose media')}</button>}
+              {s.route==='stock'&&<div className="mini-card">
+                <input value={directorSearch[i]??s.title} disabled={p.busy} onChange={e=>setDirectorSearch(v=>({...v,[i]:e.target.value}))} placeholder="Public stock search terms"/>
+                <small>{tr('المصدر والنوع من إعدادات مكتبة المشاهد أدناه. البحث يرسل العبارة فقط.','Source/type from stock library settings below; only query is sent.')}</small>
+                <button disabled={p.busy} onClick={()=>void p.onRunJob('director_stock_candidates',{provider:stockProvider,kind:stockKind,query:(directorSearch[i]??s.title).slice(0,100)},(r:any)=>setDirectorCandidates(v=>({...v,[i]:r})))}>{tr('البحث عن لقطات مناسبة لهذا المشهد','Find B-roll for this scene')}</button>
+                {directorCandidates[i]?.items?.map((row:any)=><div key={row.id}><small>{row.title} · {row.license} · {row.metadataRank}</small><input readOnly value={row.sourceUrl}/><button disabled={p.busy} onClick={()=>{const res=directorCandidates[i];setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,stock:{id:row.id,provider:res.provider,kind:res.kind,query:res.query}}:x)}));}}>{tr('اختيار','Select')}</button></div>)}
+                {s.stock&&<small>Selected: {s.stock.provider} / {s.stock.id}</small>}
+              </div>}
               {s.route==='stock'&&<><small>{tr('ابحث في مكتبة المشاهد أسفل اللوحة ثم اختر نتيجة.','Search the stock library below, then select a result.')}</small><select value={s.stock?String(s.stock.id):''} disabled={p.busy} onChange={e=>{const row=stockRows.find(x=>String(x.id)===e.target.value);setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,stock:row?{id:row.id,provider:stockProvider,kind:stockKind,query:stockSearched}:undefined}:x)}));}}><option value="">Select licensed asset</option>{stockRows.map(x=><option key={x.id} value={x.id}>{x.title} · {x.license}</option>)}</select></>}
               {directorScience&&<input value={s.evidenceQuery||''} placeholder="Scientific search terms (English)" disabled={p.busy} onChange={e=>{setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,evidenceQuery:e.target.value}:x)}));}}/>}
             </div>)}
@@ -484,6 +502,7 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
             {clip && (
               <div className="card-section">
                 <div className="sec-title">Selected Clip #{p.selectedClip + 1}</div>
+                {clip.cameraTrack&&<button disabled={p.busy} onClick={()=>p.onUpdateClip(p.selectedClip,{cameraTrack:undefined})}>{tr('إلغاء التتبع الذكي لهذا المقطع','Remove smart camera track')}</button>}
                 <div className="row-2">
                   <label>In (s)<input type="number" step="0.1" min="0" value={clip.start} onChange={(e) => p.onUpdateClip(p.selectedClip, { start: +e.target.value })} /></label>
                   <label>Out (s)<input type="number" step="0.1" min="0.15" value={clip.end} onChange={(e) => p.onUpdateClip(p.selectedClip, { end: +e.target.value })} /></label>

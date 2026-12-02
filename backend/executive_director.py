@@ -28,6 +28,8 @@ from motion_studio import remotion_render_with_props
 from neural_character import render_mesh, muse_lipsync
 from pro_engines import animate_character_pro
 from director_creative import validate_model, compare, grade_alternative
+from director_camera import detect as detect_camera
+from intelligence_pro import analyze_reference_style
 
 ROUTES=('auto','motion','manim-2d','manim-network','manim-orbit','opus-title','local-media','stock','remotion','blender','mesh-3d','comfy','character-2d','musetalk')
 KEYS=('PIXABAY_API_KEY','PEXELS_API_KEY','ELEVENLABS_API_KEY')
@@ -54,7 +56,7 @@ def simple(project):
         (c.get('transitionIn') or {}).get('type','none')=='none' and not c.get('keyframes') and not c.get('engineMetadata')
         for c in project.get('clips',[]))
 
-def plan_raw(project,brief,provider='local-deterministic',density=3,trim=False,transcribe=False,therapy=True,vision='',progress=lambda s:None):
+def plan_raw(project,brief,provider='local-deterministic',density=3,trim=False,transcribe=False,therapy=True,vision='',progress=lambda s:None,camera_python='',reference=''):
     p=migrate_to_v2(project)
     if len(p['clips'])>200 or timeline_total_duration(p)>900: raise ValueError('Work in sections of at most 15 minutes')
     if provider not in ('local-deterministic','codex','claude','gemini'): raise ValueError('Unsupported director provider')
@@ -78,6 +80,23 @@ def plan_raw(project,brief,provider='local-deterministic',density=3,trim=False,t
                 new.extend({**c,'id':'director-'+uuid.uuid4().hex[:12],'start':a,'end':b} for a,b in spans)
             if len(new)<=200: p['clips']=new
             else: notes.append('Cut plan exceeded clip budget; original retained.')
+    if reference:
+        ref=analyze_reference_style(reference)
+        p['colorGrade']={**p['colorGrade'],**ref['recommendedColorGrade']}
+        notes.append('Reference color style applied; no reference footage copied.')
+    if camera_python and not therapy:
+        w,h=EXTENDED_PRESETS[p['preset']]
+        count=0
+        for c in p['clips'][:30]:
+            if c.get('speed',1)!=1 or c.get('reverse') or c.get('freezeFrame') or c.get('crop'):continue
+            try:
+                track=detect_camera(c['path'],c['start'],c['end'],p['preset'],w/h,camera_python)
+                if track:c['cameraTrack']=track;count+=1
+            except Exception as exc:
+                notes.append('Camera analysis unavailable: '+type(exc).__name__);break
+        notes.append(f'Local face-aware camera tracks: {count}. Multi-face/uncertain samples retained unchanged.')
+    elif camera_python:
+        notes.append('Face reframing disabled in therapy-safe mode to protect interaction context.')
     total=timeline_total_duration(p)
     cues=[]
     if p.get('subtitles'):
@@ -90,7 +109,7 @@ def plan_raw(project,brief,provider='local-deterministic',density=3,trim=False,t
     elif transcribe:
         notes.append('Complex timeline requires already aligned SRT.')
     else: notes.append('No transcript: no semantic claims inferred from scene timing alone.')
-    scenes=plan_cues(cues,total,density,provider)['scenes'] if cues and total>=2 else []
+    scenes=plan_cues(cues,total,density,provider,context=clean(brief,1500))['scenes'] if cues and total>=2 else []
     for s in scenes:
         s.update(route='auto',selected=True)
     return {'mode':'raw','brief':clean(brief,8000),'project':p,'scenes':scenes,'analysis':report,

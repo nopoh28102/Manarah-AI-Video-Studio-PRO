@@ -48,3 +48,21 @@ class DirectorTests(unittest.TestCase):
     def test_creative_invalid_model(self):
         from director_creative import validate_model
         with self.assertRaises(ValueError):validate_model('example-cloud')
+
+    def test_camera_track_and_stale_crop(self):
+        from director_camera import build_track,crop_filter
+        rows=[{'time':i+.5,'x':.4+i*.02,'y':.4,'w':.08,'h':.12,'aspect':16/9} for i in range(4)]
+        track=build_track(rows,[r['time'] for r in rows],0,4,'portrait',9/16)
+        self.assertIsNotNone(track)
+        clip={'start':0,'end':4,'cameraTrack':track}
+        self.assertIn('crop=',crop_filter(clip,'portrait',360,640)[1])
+        self.assertIsNone(crop_filter({**clip,'end':3},'portrait',360,640))
+        rows.append({'time':2,'multiple':True})
+        self.assertIsNone(build_track(rows,[.5,1.5,2.5,3.5],0,4,'portrait',9/16))
+    def test_camera_filter_real_render(self):
+        from director_camera import crop_filter
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            clip={'start':0,'end':2,'cameraTrack':{'sourceStart':0,'sourceEnd':2,'preset':'draft','points':[{'time':0,'x':.4,'y':.4},{'time':1,'x':.5,'y':.5},{'time':2,'x':.6,'y':.5}]}}
+            dest=Path(d)/'camera.mp4'
+            ff(['-f','lavfi','-i','testsrc2=s=320x240:r=24:d=2','-vf',','.join(crop_filter(clip,'draft',320,180)),'-c:v','libx264',str(dest)])
+            self.assertTrue(dest.is_file())

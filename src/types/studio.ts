@@ -107,6 +107,7 @@ export interface Clip {
   fadeOut?: number;
   transitionIn?: TransitionSpec;
   crop?: { left: number; right: number; top: number; bottom: number };
+  cameraTrack?: { sourceStart: number; sourceEnd: number; preset: string; points: {time:number;x:number;y:number}[] };
   colorGrade?: Partial<ColorGrade>;
   mask?: { enabled: boolean; shape: 'rect' | 'circle'; x: number; y: number; width: number; height: number };
   keyframes?: Keyframe[];
