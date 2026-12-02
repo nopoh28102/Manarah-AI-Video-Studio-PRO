@@ -8,7 +8,7 @@ from production import inventory,process_clip,inspect_media,render_motion_projec
 from intelligence import analyze,local_plan,collaborative_plan,reference_profile,render_review
 from mcp_bridge import catalog,tool_call
 from storyboard import draft,produce
-from workflow import template,preview,prepare,batch,from_script
+from manarah_workflow import template,preview,prepare,batch,from_script
 from advanced import eleven_login,eleven_cli_voice,neural,install,extended_inventory
 
 def progress(s): print(s,file=sys.stderr,flush=True)

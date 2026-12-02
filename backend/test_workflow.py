@@ -1,7 +1,7 @@
 import tempfile,unittest,subprocess
 from pathlib import Path
 from engine import ff,probe,tool
-from workflow import preview,template,prepare,batch
+from manarah_workflow import preview,template,prepare,batch
 class WorkflowTest(unittest.TestCase):
     def test_template_and_composite_proxy(self):
         with tempfile.TemporaryDirectory() as d:
