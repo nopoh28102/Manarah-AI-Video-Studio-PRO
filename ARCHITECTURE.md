@@ -36,3 +36,5 @@ Alpha.20: evidence-based 8-role team uses local Ollama or authenticated CLI; sce
 Alpha.21: Hunyuan3D GLB generation over local API, Blender mesh turntable render, MuseTalk v1.5 neural lip-sync adapter. Tests exercise simulated HTTP response and GLB validation; actual model inference and Blender rendering require installed hardware/runtime. No automatic skeletal rig or full-body movement.
 
 Alpha.22: real local service preflight and model inventory, explicit selection of providers, no automatic cloud fallback. Windows output registration uses the exact authorized requested output after successful trusted worker completion. Full autonomous engine scheduling, real neural inference, rigging and artistic repair still unverified/not complete.
+
+Alpha.23: local sampled-frame artistic review loop, bounded candidate adjustments, real second render and model-based comparison. Human review required; no autonomous semantic recutting, arbitrary VFX, or certified aesthetic metric. Actual neural inference still needs device testing.

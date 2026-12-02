@@ -1,4 +1,4 @@
-# Manarah AI Video Studio PRO — Electron rewrite (1.0.0-alpha.22)
+# Manarah AI Video Studio PRO — Electron rewrite (1.0.0-alpha.23)
 
 Electron + React + TypeScript desktop app. Python headless media workers, SQLite project storage and FFmpeg. Replaces the old Tkinter application; Git history preserves it.
 
@@ -61,3 +61,6 @@ Hunyuan3D-2.1 local API at 127.0.0.1:8081 converts selected images to validated 
 
 ## AI production team
 Preflight checks actual local server reachability, installed Ollama model list, CLI presence and isolated speech runtime. No authentication is inferred. Eight specialized roles use Claude/Codex or a local Ollama model. Optional Whisper transcript and sampled scene observations feed a validated plan. Review and apply the plan, then run render + measured repair in Quality. Only typed trim/title/audio/grade changes are executed; no arbitrary generated code. Tests use mock AI responses. Windows output registration now uses the user-approved destination instead of comparing Python and Node path canonicalizations.
+
+## Bounded artistic review
+Quality panel can use an installed local multimodal Ollama model to sample an actual render, propose only constrained color/audio/framing settings, render a second candidate and select based on the comparison. Content and duration are preserved; the final decision requires human review. Tests render actual media with mocked model responses. Real model quality and external engines are not certified.

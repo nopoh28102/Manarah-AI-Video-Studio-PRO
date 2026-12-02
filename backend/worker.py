@@ -7,6 +7,7 @@ from providers import eleven_voice,transcribe
 from production import inventory,process_clip,inspect_media,render_motion_project,render_blender,comfy_generate,launch_openmontage,launch_weftcut
 from intelligence import analyze,local_plan,collaborative_plan,reference_profile,render_review
 from mcp_bridge import catalog,tool_call
+from artistic_review import review_loop
 from engine_registry import readiness
 from neural_character import generate_mesh,muse_lipsync,render_mesh
 from ai_production import semantic_context,team_plan,quality_repair
@@ -53,6 +54,7 @@ def execute(op,d):
     if op=='mesh_render':return render_mesh(d['source'],d['output'],progress)
     if op=='muse_lipsync':return muse_lipsync(d['reference'],d['audio'],d['folder'],d['executable'],d['output'],progress)
     if op=='production_readiness':return readiness()
+    if op=='artistic_review':return review_loop(d['project'],d['brief'],d['model'],d['output'],progress)
     if op=='inventory': return extended_inventory()
     if op=='install': return install(d['kind'])
     if op=='eleven_login': return eleven_login()
