@@ -12,3 +12,5 @@ Optional adapters added for Real-ESRGAN NCNN, RIFE NCNN and DeepFilterNet, 4K ex
 Alpha.2 adds rendered full composite proxy preview preserving aspect ratio, two-position linear overlay animation, local style preset library, sequential batch exports, and a safety check for automatic cuts when timed overlays exist. These are not real-time full keyframes or a full job scheduler. External engines remain unverified; FFmpeg separately installed.
 
 Storyboard pipeline: validated editable scene JSON, optional authenticated agent draft, deterministic motion or user-reviewed local ComfyUI template per shot, optional paid narration, final composition and technical QA. Local motion path has a synthetic MP4 test. External calls remain unverified. No native SAM2/character rig or automatic aesthetic repair.
+
+Alpha.4: OS-encrypted optional credential storage, job history with interrupted/cancelled/failed states, and real Electron renderer startup smoke test (pending CI). No persisted raw prompts or media in job history. No automatic resume or parallel job scheduler yet.
