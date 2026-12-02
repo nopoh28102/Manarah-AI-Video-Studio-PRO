@@ -10,3 +10,5 @@
 Optional adapters added for Real-ESRGAN NCNN, RIFE NCNN and DeepFilterNet, 4K export preset, fixed winget package installs, GPU inventory and official ElevenLabs CLI login/TTS. They require user-installed compatible engines and are not externally verified. SAM2 and character/lip sync are not built in; use manually prepared ComfyUI workflows. No model downloads or remote costs without approval.
 
 Alpha.2 adds rendered full composite proxy preview preserving aspect ratio, two-position linear overlay animation, local style preset library, sequential batch exports, and a safety check for automatic cuts when timed overlays exist. These are not real-time full keyframes or a full job scheduler. External engines remain unverified; FFmpeg separately installed.
+
+Storyboard pipeline: validated editable scene JSON, optional authenticated agent draft, deterministic motion or user-reviewed local ComfyUI template per shot, optional paid narration, final composition and technical QA. Local motion path has a synthetic MP4 test. External calls remain unverified. No native SAM2/character rig or automatic aesthetic repair.

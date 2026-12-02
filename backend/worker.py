@@ -7,6 +7,7 @@ from providers import eleven_voice,transcribe
 from production import inventory,process_clip,inspect_media,render_motion_project,render_blender,comfy_generate,launch_openmontage,launch_weftcut
 from intelligence import analyze,local_plan,collaborative_plan,reference_profile,render_review
 from mcp_bridge import catalog,tool_call
+from storyboard import draft,produce
 from workflow import template,preview,prepare,batch,from_script
 from advanced import eleven_login,eleven_cli_voice,neural,install,extended_inventory
 
@@ -24,6 +25,8 @@ def execute(op,d):
     if op=='eleven_login': return eleven_login()
     if op=='neural':return neural(d['source'],d['output'],d['executable'],d['kind'],progress)
     if op=='render': return render_review(d['project'],d['output'],progress)
+    if op=='story_draft':return draft(d['brief'],d['agent'])
+    if op=='story_produce':return produce(d['story'],d['output'],d.get('preset','landscape'),d.get('visual','motion'),d.get('workflow'),d.get('voice',''),progress)
     if op=='preview':return preview(d['project'],d['output'],progress)
     if op=='template':return template(d['project'],d['name'])
     if op=='batch':return batch(d['project'],d['outputs'],progress)

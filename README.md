@@ -13,3 +13,6 @@ Windows engine manager offers explicit winget installation for FFmpeg, Node, Ble
 
 ## Editing workflow
 Import sources, apply a template, approve automated cuts before adding timed layers, set overlay start/end coordinates, render a composite preview, then export a single MP4 or three aspect ratios. Preview is an actual rendered proxy, not live compositing. Tests cover animated overlay pixels and output timing.
+
+## Script-to-video
+The Production tab accepts an editable storyboard (1–12 scenes), optionally drafted by Claude/Codex. The local motion mode renders animated text scenes and composes them to a final MP4, with optional per-scene ElevenLabs narration. ComfyUI mode uses a user-supplied trusted API workflow with an exact `__MANARAH_PROMPT__` text placeholder per scene. Output is inserted in the timeline with a QC report. This does not bundle generative models, trained character rigs, or a verified third-party workflow.

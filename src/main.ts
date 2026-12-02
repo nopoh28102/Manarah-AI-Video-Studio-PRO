@@ -7,7 +7,7 @@ import {pathToFileURL} from 'node:url';
 protocol.registerSchemesAsPrivileged([{scheme:'studio-media',privileges:{standard:true,secure:true,supportFetchAPI:true,stream:true}}]);
 let win:BrowserWindow|null=null;let active:any=null;
 const media=new Map<string,string>();const allowed=new Set<string>();
-const operations=new Set(['probe','inventory','render','motion','analyze','plan','reference','review','effect','voice','transcribe','comfy','blender','hyperframes','remotion','openmontage','weftcut','mcp_list','mcp_call','project_save','project_list','project_load','eleven_login','neural','install','preview','template','batch','prepare']);
+const operations=new Set(['probe','inventory','render','motion','analyze','plan','reference','review','effect','voice','transcribe','comfy','blender','hyperframes','remotion','openmontage','weftcut','mcp_list','mcp_call','project_save','project_list','project_load','eleven_login','neural','install','preview','template','batch','prepare','story_draft','story_produce']);
 const mediaKeys=['path','source','output','workflow','folder','executable','music','subtitles'];
 function register(p:string){const absolute=path.resolve(p);allowed.add(absolute);const id=randomUUID();media.set(id,absolute);return {path:absolute,name:path.basename(absolute),url:'studio-media://asset/'+id};}
 function verify(v:any,depth=0){if(depth>15)throw Error('Request nesting too deep');if(!v||typeof v!=='object')return;if(Array.isArray(v)){for(const x of v)verify(x,depth+1);return;}for(const [k,x] of Object.entries(v)){if(mediaKeys.includes(k)&&typeof x==='string'&&x){if(!allowed.has(path.resolve(x)))throw Error('Select file through the native dialog first: '+k);}else verify(x,depth+1);}}
