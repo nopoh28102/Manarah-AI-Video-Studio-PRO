@@ -1,4 +1,4 @@
-# Manarah AI Video Studio PRO — v0.3.0 (functional preview)
+# Manarah AI Video Studio PRO — v0.4.0 (functional preview)
 
 Local-first desktop video editor. This is a working first version, not the complete PRO vision.
 
@@ -8,7 +8,7 @@ Install Python 3.12 with Tkinter and FFmpeg (full build with libass and libx264)
 winget install Python.Python.3.12
 winget install Gyan.FFmpeg
 ```
-Reopen PowerShell, clone/download this repository, then run `py -3.12 production_studio.py` or double-click Start.cmd. Check tools in the app. Use Add clips, Trim, reorder, select title/format and Render MP4. The source clips are not overwritten.
+Reopen PowerShell, clone/download this repository, then run `py -3.12 full_studio.py` or double-click Start.cmd. Check tools in the app. Use Add clips, Trim, reorder, select title/format and Render MP4. The source clips are not overwritten.
 
 ## Optional integrations
 - Existing authenticated Codex and Claude CLI: use their respective editing-plan buttons; no credentials extracted. Only clip timing/audio presence and the user's brief are sent, not video bytes. AI suggestions require review. No automatic agent collaboration or semantic vision yet. Provider authentication and CLI versions must be tested locally.
@@ -29,5 +29,8 @@ Do not upload client or child recordings to external services without authorizat
 ## Pro workspace and Windows installer
 Run `Start.cmd` for the new editing workspace. For packaging install FFmpeg, Python 3.12 and Inno Setup 6, then run `powershell -ExecutionPolicy Bypass -File build-windows.ps1`. Expected output: `release/ManarahStudio-Setup.exe`. GitHub Actions also has a manual workflow. FFmpeg remains a separate prerequisite. Windows installer has not yet been verified. See ARCHITECTURE.md for exact status.
 
-## Production menu (v0.3.0)
+## Production menu (v0.4.0)
 Render pre-existing trusted HyperFrames, Remotion and Blender projects, or submit an API-format workflow to running local ComfyUI. Outputs are imported into the timeline. Launch OpenMontage/WeftCut separately. Local enhancement and technical QC menus added. External engines are not bundled and have not been tested end-to-end. See ARCHITECTURE.md for limitations and exact status.
+
+## Timed layers and MCP
+Add independent visual overlays and audio layers via Tracks / Layers. Preview remains source-frame only; composite visible in the export. WeftCut MCP menu discovers its installed stdio bridge catalog and executes explicitly reviewed JSON tool calls. No live shared timeline. External tool calls have not been verified against a real WeftCut process.

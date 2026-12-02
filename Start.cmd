@@ -6,5 +6,5 @@ if errorlevel 1 (
  pause
  exit /b 1
 )
-py -3.12 production_studio.py
+py -3.12 full_studio.py
 if errorlevel 1 pause
