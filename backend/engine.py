@@ -87,6 +87,16 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 Dialogue: 0,0:00:00.00,0:00:04.00,Title,,0,0,0,,{{\\fad(350,450)}}{text}
 '''
 
+def measurable_loudness(inputs, mix=None, cwd=None):
+    """Check the actual mixed signal before normalizing. Silent media must stay silent."""
+    norm='loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json'
+    filters=['-filter_complex',mix+','+norm+'[a]','-map','[a]'] if mix else ['-map','0:a:0','-af',norm]
+    _,log=run([tool('ffmpeg'),'-hide_banner','-nostdin','-loglevel','info',*inputs,*filters,'-vn','-f','null','-'],cwd,timeout=1800)
+    matches=re.findall(r'\{[^{}]*"input_i"[^{}]*\}',log,re.S)
+    if not matches:raise RuntimeError('Loudness measurement missing')
+    info=json.loads(matches[-1])
+    return all(math.isfinite(float(info[key])) for key in ('input_i','input_tp','input_thresh'))
+
 def render(project, output, progress=lambda s:None):
     clips=validate(project); w,h=PRESETS[project.get('preset','landscape')]
     out=Path(output).resolve(); out.parent.mkdir(parents=True,exist_ok=True)
@@ -119,9 +129,17 @@ def render(project, output, progress=lambda s:None):
         if subs:
             if subs.suffix.lower()!='.srt': raise ValueError('Use UTF-8 SRT captions')
             shutil.copyfile(subs,tmp/'captions.srt'); vf.append("subtitles=captions.srt:force_style='Alignment=2,FontSize=22,Outline=2,MarginV=24'")
-        if music:
-            args+=['-stream_loop','-1','-i',str(music),'-filter_complex',f'[1:a]volume={gain}[bed];[0:a][bed]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-16:TP=-1.5:LRA=11[a]','-map','0:v:0','-map','[a]']
-        else: args+=['-map','0:v:0','-map','0:a:0','-af','loudnorm=I=-16:TP=-1.5:LRA=11']
+        norm='loudnorm=I=-16:TP=-1.5:LRA=11'
+        if music and gain>0:
+            args+=['-stream_loop','-1','-i',str(music)]
+            mix=f'[1:a]volume={gain}[bed];[0:a][bed]amix=inputs=2:duration=first:normalize=0'
+            can_normalize=measurable_loudness(args,mix,tmp)
+            args+=['-filter_complex',mix+(','+norm if can_normalize else ',alimiter=limit=0.95')+'[a]','-map','0:v:0','-map','[a]']
+        else:
+            can_normalize=any(c[3] for c in clips) and measurable_loudness(args,cwd=tmp)
+            args+=['-map','0:v:0','-map','0:a:0']
+            if can_normalize:args+=['-af',norm]
+        if not can_normalize:progress('Silent or unmeasurable audio preserved without loudness normalization')
         args+=(['-vf',','.join(vf),'-c:v','libx264','-preset','veryfast','-crf','18','-threads','2'] if vf else ['-c:v','copy'])
         ff(args+['-c:a','aac','-ar','48000','-b:a','192k','-movflags','+faststart','final.mp4'],tmp)
         info=video_info(tmp/'final.mp4'); expected=sum(b-a for _,a,b,_ in clips); actual=duration(info)

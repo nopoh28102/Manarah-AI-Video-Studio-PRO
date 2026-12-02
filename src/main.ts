@@ -29,6 +29,7 @@ function worker(op:string,data:any){if(active)throw Error('Another operation is 
 }
 async function cancel(){if(!active)return false;finish(active.id,'cancelled');const p=active.p;if(process.platform==='win32'&&p.pid)await new Promise<void>(r=>execFile('taskkill',['/pid',String(p.pid),'/T','/F'],()=>r()));else p.kill('SIGTERM');return true;}
 async function cachedPreview(project:any){
+ if(active)throw Error('Another operation is running');
  verify(project);
  if(!Array.isArray(project?.clips)||!project.clips.length)throw Error('Import video first');
  const paths=[...project.clips.map((c:any)=>c.path),...(project.layers||[]).map((l:any)=>l.path),project.music,project.subtitles].filter(Boolean);

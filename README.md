@@ -1,4 +1,4 @@
-# Manarah AI Video Studio PRO — Electron rewrite (1.0.0-alpha.11)
+# Manarah AI Video Studio PRO — Electron rewrite (1.0.0-alpha.12)
 
 Electron + React + TypeScript desktop app. Python headless media workers, SQLite project storage and FFmpeg. Replaces the old Tkinter application; Git history preserves it.
 
@@ -39,3 +39,5 @@ Import a long video and its matching SRT; review up to five non-overlapping tran
 
 ## Preview cache and packaged verification
 Preview cache fingerprints source paths, file size and modification timestamps plus project configuration/version; bounded old entries are cleaned after renders. Cached media is probed before reuse. CI starts the actual packaged Electron executable with synthetic video/audio, calls the packaged backend through the application, checks decoded output and confirms the renderer can play its local-media protocol. Installer artifacts are uploaded only after this smoke test succeeds.
+
+Alpha.12 measures the actual signal before normalization; silence is preserved instead of feeding infinite loudness values to AAC. Added silent-source and silent-music regression tests.
