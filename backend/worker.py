@@ -7,6 +7,7 @@ from providers import eleven_voice,transcribe
 from production import inventory,process_clip,inspect_media,render_motion_project,render_blender,comfy_generate,launch_openmontage,launch_weftcut
 from intelligence import analyze,local_plan,collaborative_plan,reference_profile,render_review
 from mcp_bridge import catalog,tool_call
+from manarah_shorts import candidates,export_short
 from manarah_stt import status as speech_status,install_speech
 from manarah_mastering import measure_audio,mastering,encoder_inventory,transcode_hardware
 from captions import read_srt,save_srt,retime,project_captions
@@ -36,6 +37,8 @@ def execute(op,d):
     if op=='encode':return transcode_hardware(d['source'],d['output'],d['encoder'],progress)
     if op=='speech_status':return speech_status()
     if op=='speech_install':return install_speech(progress)
+    if op=='shorts_candidates':return candidates(d['source'],d['subtitles'],d.get('minimum',15),d.get('maximum',45),d.get('limit',5))
+    if op=='shorts_export':return export_short(d['source'],d['subtitles'],d['start'],d['end'],d['output'],d.get('fit','cover'),d.get('focus',.5),progress)
     if op=='inventory': return extended_inventory()
     if op=='install': return install(d['kind'])
     if op=='eleven_login': return eleven_login()

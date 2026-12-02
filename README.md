@@ -1,4 +1,4 @@
-# Manarah AI Video Studio PRO — Electron rewrite (1.0.0-alpha.9)
+# Manarah AI Video Studio PRO — Electron rewrite (1.0.0-alpha.10)
 
 Electron + React + TypeScript desktop app. Python headless media workers, SQLite project storage and FFmpeg. Replaces the old Tkinter application; Git history preserves it.
 
@@ -33,3 +33,6 @@ Settings offers Python 3.12 installation and explicit installation of faster-whi
 
 ## Timeline editing
 Live visual timeline monitor plays sequential trimmed sources and synchronizes timed image/video overlays with linear position animation. Source dialogue plays; independent audio, exact color/caption/mix preview uses rendered proxy. Click the time ruler to seek; split at the playhead preserves total duration and layer timing. Unit tests cover mapping, split and interpolation. Live monitor remains an approximate visual preview, not the final FFmpeg compositor.
+
+## Shorts Studio
+Import a long video and its matching SRT; review up to five non-overlapping transcript-based 15–45-second candidates and render selected vertical clips with retimed subtitles. Adjustable crop focus is manual, not face tracking. Heuristic ranking is not a virality prediction. Editor can choose contain/cover framing for general exports.

@@ -96,11 +96,14 @@ def render(project, output, progress=lambda s:None):
     if out in [c[0] for c in clips]+[music,subs]: raise ValueError('Cannot overwrite source media')
     gain=float(project.get('music_volume',.12))
     if not math.isfinite(gain) or not 0<=gain<=1: raise ValueError('Invalid music volume')
+    fit=project.get('fit','contain');focus=float(project.get('focus',.5))
+    if fit not in ('contain','cover') or not math.isfinite(focus) or not 0<=focus<=1:raise ValueError('Invalid framing')
     with tempfile.TemporaryDirectory(prefix='manarah-',dir=out.parent) as folder:
         tmp=Path(folder); names=[]
         for i,(p,a,b,audio) in enumerate(clips):
             progress(f'Clip {i+1}/{len(clips)}'); name=f'clip{i:03}.mp4'; names.append(name)
             vf=f'scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30'
+            if fit=='cover':vf=f'scale={w}:{h}:force_original_aspect_ratio=increase:force_divisible_by=2,crop={w}:{h}:(iw-ow)*{focus}:(ih-oh)/2,setsar=1,fps=30'
             if project.get('grade'): vf+=',eq=contrast=1.05:saturation=1.08:brightness=0.01'
             args=['-ss',str(a),'-i',str(p)]
             if not audio: args+=['-f','lavfi','-i','anullsrc=r=48000:cl=stereo']
