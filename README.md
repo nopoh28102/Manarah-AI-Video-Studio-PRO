@@ -1,4 +1,4 @@
-# Manarah AI Video Studio PRO — Electron rewrite (1.0.0-alpha.18)
+# Manarah AI Video Studio PRO — Electron rewrite (1.0.0-alpha.19)
 
 Electron + React + TypeScript desktop app. Python headless media workers, SQLite project storage and FFmpeg. Replaces the old Tkinter application; Git history preserves it.
 
@@ -53,3 +53,5 @@ Drag vertical separators to resize side panels and the horizontal separator to r
 The optional setup also detects and installs ComfyUI Desktop via its registered WinGet ID (models and GPU onboarding separate). Windows media registration verifies that the worker result refers to the same existing authorized output, including Windows path casing/short-name variations. UI smoke checks the default preview height and dock separators; real clean-machine installation remains unverified.
 
 Optional CLI bootstrap checks existing Codex/Claude/ElevenLabs/HyperFrames commands or npm registrations before installing missing official npm packages. It creates a dedicated Remotion workspace and sample composition (does not overwrite existing projects). Managed Remotion install and render require external npm dependencies and are not yet verified end-to-end. Models, OpenMontage/WeftCut and neural VFX binaries are not automatically installed.
+
+Import now checks FFmpeg/FFprobe availability before opening media and directs missing dependencies to Settings. Engine health cards distinguish discovered commands from missing commands; authentication and models are separately verified.
