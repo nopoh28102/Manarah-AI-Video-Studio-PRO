@@ -1,4 +1,4 @@
-# Manarah AI Video Studio PRO — Electron rewrite (1.0.0-alpha.14)
+# Manarah AI Video Studio PRO — Electron rewrite (1.0.0-alpha.16)
 
 Electron + React + TypeScript desktop app. Python headless media workers, SQLite project storage and FFmpeg. Replaces the old Tkinter application; Git history preserves it.
 
@@ -46,3 +46,6 @@ Alpha.12 measures the actual signal before normalization; silence is preserved i
 Versioned SQLite saves (up to 30 distinct snapshots per project), undo/redo, debounced recovery snapshot, JSON project manifest import/export and consent to reopen referenced local media. Manifest contains references, not copied footage. Recovery is a local snapshot, not cloud backup.
 
 Local media is streamed through a MIME-allowlisted custom protocol with HTTP byte range and HEAD support. Only authorized paths registered by the main process can be opened. Range behavior is covered by Node tests; packaged playback smoke test is the acceptance gate.
+
+## Dockable editing workspace and installer
+Drag vertical separators to resize side panels and the horizontal separator to resize the timeline. Hide panels, swap left/right docks, drag one tool tab into a second dock, or use preview focus mode. Layout persists locally. The Windows setup asks to check/install missing FFmpeg, Python 3.12, Node.js and Git, with optional Blender/Ollama. Detect executable or registered WinGet package, skip existing installations, use --no-upgrade. Silent install does not initiate third-party downloads. Heavy models, ComfyUI workflows, custom engine projects and credentials remain optional separate configuration. No third-party software bundled in the installer; it includes a prerequisite bootstrapper. Actual clean-machine bootstrap must be verified.

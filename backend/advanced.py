@@ -12,10 +12,28 @@ def extended_inventory():
         except Exception as e: result['gpu']=str(e)
     return result
 
+def setup_engines(core=True,detect=False,progress=lambda s:None):
+    if os.name!='nt':raise ValueError('Engine setup is Windows-only')
+    script=Path(os.environ.get('MANARAH_ENGINE_SETUP','')).resolve(strict=True)
+    if not script.is_file() or script.name!='setup-engines.ps1':raise RuntimeError('Setup script unavailable')
+    progress('Checking installed prerequisites; existing installations will not be upgraded')
+    args=[tool('powershell'),'-NoProfile','-ExecutionPolicy','Bypass','-File',str(script)]
+    if core:args+=['-CoreOnly']
+    if detect:args+=['-DetectOnly']
+    stdout,stderr=run(args,timeout=7200)
+    return {'log':(stdout+'\n'+stderr)[-12000:],'restart_required':not detect}
+
 def install(kind):
     ids={'ffmpeg':'Gyan.FFmpeg','node':'OpenJS.NodeJS.LTS','blender':'BlenderFoundation.Blender','ollama':'Ollama.Ollama','git':'Git.Git','python':'Python.Python.3.12'}
     if os.name!='nt' or kind not in ids: raise ValueError('Unsupported package')
-    stdout,_=run([tool('winget'),'install','--id',ids[kind],'-e','--source','winget','--accept-package-agreements','--accept-source-agreements'],timeout=1800)
+    executable={'ffmpeg':'ffmpeg','node':'node','blender':'blender','ollama':'ollama','git':'git'}.get(kind)
+    if executable and shutil.which(executable):return {'package':ids[kind],'message':'Already present; skipped'}
+    if kind=='python' and shutil.which('py'):
+        try:
+            run([tool('py'),'-3.12','-c','import sys'],timeout=15)
+            return {'package':ids[kind],'message':'Python 3.12 already present; skipped'}
+        except RuntimeError:pass
+    stdout,_=run([tool('winget'),'install','--id',ids[kind],'-e','--source','winget','--no-upgrade','--accept-package-agreements','--accept-source-agreements'],timeout=1800)
     return {'package':ids[kind],'message':'Restart Studio after installation to refresh PATH.','log':stdout[-3000:]}
 
 def eleven_login():

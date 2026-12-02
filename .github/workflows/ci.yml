@@ -30,6 +30,12 @@ jobs:
           if (!$result.ok) { throw $result.error }
           $result = '{"op":"project_load","data":{"name":"packaged-smoke"}}' | & ./backend-bin/worker.exe | ConvertFrom-Json
           if (!$result.ok) { throw $result.error }
+      - name: Validate prerequisite installer syntax
+        shell: pwsh
+        run: |
+          $tokens=$null; $errors=$null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path build/setup-engines.ps1),[ref]$tokens,[ref]$errors) | Out-Null
+          if ($errors.Count) { throw ($errors | Out-String) }
       - run: npm install --no-audit --no-fund
       - run: npm test
       - run: npm run build

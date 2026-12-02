@@ -15,7 +15,7 @@ from captions import read_srt,save_srt,retime,project_captions
 from character_studio import animate_character,generate_character,validate_image
 from storyboard import draft,produce
 from manarah_workflow import template,preview,prepare,batch,from_script
-from advanced import eleven_login,eleven_cli_voice,neural,install,extended_inventory
+from advanced import setup_engines,eleven_login,eleven_cli_voice,neural,install,extended_inventory
 
 def progress(s): print(s,file=sys.stderr,flush=True)
 def db():
@@ -42,6 +42,7 @@ def execute(op,d):
     if op=='shorts_export':return export_short(d['source'],d['subtitles'],d['start'],d['end'],d['output'],d.get('fit','cover'),d.get('focus',.5),progress)
     if op=='project_manifest_write':return write_manifest(d['project'],d['name'],d['output'])
     if op=='project_manifest_read':return read_manifest(d['path'])
+    if op=='engine_setup':return setup_engines(bool(d.get('core',True)),bool(d.get('detect',False)),progress)
     if op=='inventory': return extended_inventory()
     if op=='install': return install(d['kind'])
     if op=='eleven_login': return eleven_login()
