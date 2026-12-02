@@ -1,7 +1,7 @@
 import {app,BrowserWindow,dialog,ipcMain,protocol,net,shell,safeStorage} from 'electron';
 import {spawn,execFile} from 'node:child_process';
-import {randomUUID} from 'node:crypto';
-import {readFile,writeFile,mkdir} from 'node:fs/promises';
+import {randomUUID,createHash} from 'node:crypto';
+import {readFile,writeFile,mkdir,stat,readdir,unlink} from 'node:fs/promises';
 import {readFileSync,writeFileSync,renameSync,mkdirSync,unlinkSync} from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -15,6 +15,7 @@ function loadLocalState(){mkdirSync(app.getPath('userData'),{recursive:true});tr
 const media=new Map<string,string>();const allowed=new Set<string>();
 const operations=new Set(['probe','inventory','render','motion','analyze','plan','reference','review','effect','voice','transcribe','comfy','blender','hyperframes','remotion','openmontage','weftcut','mcp_list','mcp_call','project_save','project_list','project_load','eleven_login','neural','install','preview','template','batch','prepare','story_draft','story_produce','character_animate','character_generate','character_profile_save','character_profile_list','captions_read','captions_save','captions_retime','captions_project','audio_measure','audio_master','encoders','encode','speech_status','speech_install','shorts_candidates','shorts_export']);
 const mediaKeys=['path','source','output','workflow','folder','executable','music','subtitles','reference','expression','audio'];
+const previewOps=new Set(['preview']);
 function register(p:string){const absolute=path.resolve(p);allowed.add(absolute);const id=randomUUID();media.set(id,absolute);return {path:absolute,name:path.basename(absolute),url:'studio-media://asset/'+id};}
 function verify(v:any,depth=0){if(depth>15)throw Error('Request nesting too deep');if(!v||typeof v!=='object')return;if(Array.isArray(v)){for(const x of v)verify(x,depth+1);return;}for(const [k,x] of Object.entries(v)){if(mediaKeys.includes(k)&&typeof x==='string'&&x){if(!allowed.has(path.resolve(x)))throw Error('Select file through the native dialog first: '+k);}else verify(x,depth+1);}}
 function worker(op:string,data:any){if(active)throw Error('Another operation is running');if(!operations.has(op))throw Error('Unknown operation');verify(data);
@@ -27,11 +28,27 @@ function worker(op:string,data:any){if(active)throw Error('Another operation is 
  p.stdin.on('error',()=>{});p.stdin.end(JSON.stringify({op,data}));emit('Started '+op);});
 }
 async function cancel(){if(!active)return false;finish(active.id,'cancelled');const p=active.p;if(process.platform==='win32'&&p.pid)await new Promise<void>(r=>execFile('taskkill',['/pid',String(p.pid),'/T','/F'],()=>r()));else p.kill('SIGTERM');return true;}
+async function cachedPreview(project:any){
+ verify(project);
+ if(!Array.isArray(project?.clips)||!project.clips.length)throw Error('Import video first');
+ const paths=[...project.clips.map((c:any)=>c.path),...(project.layers||[]).map((l:any)=>l.path),project.music,project.subtitles].filter(Boolean);
+ const fingerprints=[];for(const p of [...new Set<string>(paths)]){const s=await stat(p);fingerprints.push([p,s.size,s.mtimeMs]);}
+ const id=createHash('sha256').update(JSON.stringify([app.getVersion(),project,fingerprints])).digest('hex');
+ const dir=path.join(app.getPath('userData'),'previews');await mkdir(dir,{recursive:true});
+ const output=path.join(dir,id+'.mp4');allowed.add(output);
+ try{const s=await stat(output);if(s.size>0){const checked:any=await worker('probe',{path:output});if(checked?.duration>0)return{output,duration:checked.duration,media:register(output),cached:true};}await unlink(output);}catch(e:any){if(e?.code!=='ENOENT'){try{await unlink(output);}catch{}}}
+ const result=await worker('preview',{project,output});
+ // Bound old preview disk use. Keep the current file and the newest eight.
+ const entries=await readdir(dir,{withFileTypes:true});const old=[];
+ for(const e of entries){if(e.isFile()&&/^[a-f0-9]{64}\.mp4$/.test(e.name)&&e.name!==path.basename(output)){const file=path.join(dir,e.name);try{const s=await stat(file);old.push({file,size:s.size,mtime:s.mtimeMs});}catch{}}}
+ old.sort((a,b)=>b.mtime-a.mtime);let bytes=0;for(let i=0;i<old.length;i++){bytes+=old[i].size;if(i>=8||bytes>512*1024*1024){try{await unlink(old[i].file);}catch{}}}
+ return result;
+}
 function setup(){
  protocol.handle('studio-media',req=>{const u=new URL(req.url);const f=media.get(u.pathname.slice(1));if(!f||u.host!=='asset')return new Response('Not found',{status:404});return net.fetch(pathToFileURL(f).toString(),{headers:req.headers});});
  ipcMain.handle('pick',async(_,kind:string)=>{const filters=kind==='video'?[{name:'Video',extensions:['mp4','mov','webm','mkv','avi']}]:kind==='audio'?[{name:'Audio',extensions:['mp3','wav','aac','m4a','flac','ogg']}]:kind==='image'?[{name:'Images',extensions:['png','jpg','jpeg','webp','bmp']}]:kind==='overlay'?[{name:'Visual media',extensions:['png','jpg','jpeg','webp','mp4','mov','webm']}]:kind==='json'?[{name:'JSON',extensions:['json']}]:kind==='blend'?[{name:'Blender',extensions:['blend']}]:kind==='srt'?[{name:'Subtitles',extensions:['srt']}]:kind==='exe'?[{name:'Executable',extensions:['exe']}]:undefined;const result=await dialog.showOpenDialog(win!,{properties:kind==='folder'?['openDirectory']:kind==='video'?['openFile','multiSelections']:['openFile'],filters});return result.canceled?[]:result.filePaths.map(register);});
  ipcMain.handle('output',async(_,kind:string)=>{const ext=['mp4','mp3','srt','json'].includes(kind)?kind:'mp4';const r=await dialog.showSaveDialog(win!,{defaultPath:'manarah-export.'+ext,filters:[{name:ext.toUpperCase(),extensions:[ext]}]});if(r.canceled||!r.filePath)return null;allowed.add(path.resolve(r.filePath));return r.filePath;});
- ipcMain.handle('run',async(_,op,data)=>{if(op==='preview'){const dir=path.join(app.getPath('userData'),'previews');await mkdir(dir,{recursive:true});const output=path.join(dir,randomUUID()+'.mp4');allowed.add(output);return worker(op,{project:data.project,output});}return worker(op,data);});
+ ipcMain.handle('run',async(_,op,data)=>{if(op==='preview')return cachedPreview(data.project);return worker(op,data);});
  ipcMain.handle('cancel',()=>cancel());
  ipcMain.handle('history',()=>jobs);
  ipcMain.handle('key-status',()=>({configured:!!voiceKey||!!process.env.ELEVENLABS_API_KEY,encrypted:safeStorage.isEncryptionAvailable()}));
@@ -40,4 +57,27 @@ function setup(){
  ipcMain.handle('reveal',(_,p:string)=>{if(!allowed.has(path.resolve(p)))throw Error('File not authorized');shell.showItemInFolder(p);});
 }
 function create(){win=new BrowserWindow({width:1440,height:900,minWidth:1080,minHeight:720,backgroundColor:'#10131d',title:'Manarah AI Video Studio PRO',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});win.webContents.setWindowOpenHandler(()=>({action:'deny'}));win.webContents.on('will-navigate',e=>e.preventDefault());win.loadFile(path.join(__dirname,'index.html'));win.on('closed',()=>{win=null;});}
-app.whenReady().then(()=>{loadLocalState();setup();create();if(process.argv.includes('--smoke-test')){const w=win!;w.webContents.once('did-finish-load',async()=>{try{const ok=await w.webContents.executeJavaScript("new Promise(r=>setTimeout(()=>r(!!document.querySelector('.app')&&!!window.studio&&!!document.querySelector('video, .screen')),1200))");app.exit(ok?0:1);}catch(e){console.error(e);app.exit(1);}});setTimeout(()=>app.exit(2),30000).unref();}app.on('activate',()=>{if(!win)create();});});app.on('before-quit',()=>{void cancel();});app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});
+// Dedicated test mode runs only when explicitly passed on the local command line.
+if(process.argv.includes('--media-smoke-test')){
+ const dir=process.env.MANARAH_SMOKE_USERDATA;if(dir&&path.isAbsolute(dir))app.setPath('userData',dir);
+}
+async function mediaSmoke(w:BrowserWindow){
+ const source=process.env.MANARAH_SMOKE_INPUT,output=process.env.MANARAH_SMOKE_OUTPUT;
+ if(!source||!output||!path.isAbsolute(source)||!path.isAbsolute(output))throw Error('Missing fixture paths');
+ register(source);allowed.add(path.resolve(output));
+ const input:any=await worker('probe',{path:source});if(input.duration<1)throw Error('Fixture too short');
+ const project={clips:[{path:source,start:0,end:1}],layers:[],preset:'draft',title:'منارة',grade:false,clean_audio:false,music_volume:.12};
+ const result:any=await worker('render',{project,output});
+ if(!result?.review?.decoded||!result.media||Math.abs(result.duration-1)>.3)throw Error('Invalid render result');
+ // Exercise the same media protocol used by the real renderer.
+ const url=JSON.stringify(result.media.url);
+ const playable=await w.webContents.executeJavaScript("new Promise(resolve=>{const v=document.createElement('video');v.muted=true;v.preload='auto';v.style.display='none';document.body.append(v);const done=ok=>{v.remove();resolve(ok)};v.addEventListener('loadeddata',()=>done(v.videoWidth===640&&v.videoHeight===360&&v.duration>.6),{once:true});v.addEventListener('error',()=>done(false),{once:true});setTimeout(()=>done(false),12000);v.src="+url+";v.load();})");
+ if(!playable)throw Error('Packaged renderer failed to decode media protocol output');
+ console.log('PACKAGED MEDIA SMOKE PASSED');
+}
+app.whenReady().then(()=>{loadLocalState();setup();create();if(process.argv.includes('--smoke-test')||process.argv.includes('--media-smoke-test')){
+ const w=win!;w.webContents.once('did-finish-load',async()=>{try{
+ const ok=await w.webContents.executeJavaScript("new Promise(r=>setTimeout(()=>r(!!document.querySelector('.app')&&!!window.studio&&!!document.querySelector('video, .screen')),1200))");
+ if(!ok)throw Error('Renderer startup failed');if(process.argv.includes('--media-smoke-test'))await mediaSmoke(w);
+ app.exit(0);}catch(e){console.error(e);app.exit(1);}});setTimeout(()=>app.exit(2),90000).unref();
+ }app.on('activate',()=>{if(!win)create();});});app.on('before-quit',()=>{void cancel();});app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});

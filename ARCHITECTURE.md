@@ -24,3 +24,5 @@ Alpha.8: packaged worker can invoke an optional isolated faster-whisper runtime 
 Alpha.9: interactive visual timeline seek/playback, overlay synchronization and linear interpolation in browser preview, split tool, JS timeline unit tests. The rendered proxy remains authoritative for independent audio, caption and effect fidelity. No claim of frame-exact live audio mixing.
 
 Alpha.10: transcript-aware short candidate selection, caption retiming and real portrait export; manual horizontal framing. Heuristic local ranking, no automatic face tracking or social publishing. Source-mode speech runtime dispatch fixed.
+
+Alpha.11: fingerprinted bounded rendered preview cache and end-to-end packaged Electron media smoke test. Does not substitute for real Windows installation, long-project stress testing, or actual provider/hardware tests.
