@@ -4,7 +4,7 @@ import {randomUUID,createHash} from 'node:crypto';
 import {readFile,writeFile,mkdir,stat,readdir,unlink} from 'node:fs/promises';
 import {readFileSync,writeFileSync,renameSync,mkdirSync,unlinkSync} from 'node:fs';
 import path from 'node:path';
-import {pathToFileURL} from 'node:url';
+import {localMediaResponse} from './local-media.mjs';
 protocol.registerSchemesAsPrivileged([{scheme:'studio-media',privileges:{standard:true,secure:true,supportFetchAPI:true,stream:true}}]);
 let win:BrowserWindow|null=null;let active:any=null;
 type JobRecord={id:string;op:string;state:string;started:number;ended?:number};
@@ -46,7 +46,7 @@ async function cachedPreview(project:any){
  return result;
 }
 function setup(){
- protocol.handle('studio-media',req=>{const u=new URL(req.url);const f=media.get(u.pathname.slice(1));if(!f||u.host!=='asset')return new Response('Not found',{status:404});return net.fetch(pathToFileURL(f).toString(),{headers:req.headers});});
+ protocol.handle('studio-media',req=>{const u=new URL(req.url);const f=media.get(u.pathname.slice(1));if(!f||u.host!=='asset')return new Response('Not found',{status:404});return localMediaResponse(f,req.method,req.headers.get('range'));});
  ipcMain.handle('pick',async(_,kind:string)=>{const filters=kind==='video'?[{name:'Video',extensions:['mp4','mov','webm','mkv','avi']}]:kind==='audio'?[{name:'Audio',extensions:['mp3','wav','aac','m4a','flac','ogg']}]:kind==='image'?[{name:'Images',extensions:['png','jpg','jpeg','webp','bmp']}]:kind==='overlay'?[{name:'Visual media',extensions:['png','jpg','jpeg','webp','mp4','mov','webm']}]:kind==='json'?[{name:'JSON',extensions:['json']}]:kind==='blend'?[{name:'Blender',extensions:['blend']}]:kind==='srt'?[{name:'Subtitles',extensions:['srt']}]:kind==='exe'?[{name:'Executable',extensions:['exe']}]:undefined;const result=await dialog.showOpenDialog(win!,{properties:kind==='folder'?['openDirectory']:kind==='video'?['openFile','multiSelections']:['openFile'],filters});return result.canceled?[]:result.filePaths.map(register);});
  ipcMain.handle('output',async(_,kind:string)=>{const ext=['mp4','mp3','srt','json'].includes(kind)?kind:'mp4';const r=await dialog.showSaveDialog(win!,{defaultPath:'manarah-export.'+ext,filters:[{name:ext.toUpperCase(),extensions:[ext]}]});if(r.canceled||!r.filePath)return null;allowed.add(path.resolve(r.filePath));return r.filePath;});
  ipcMain.handle('run',async(_,op,data)=>{if(op==='preview')return cachedPreview(data.project);return worker(op,data);});

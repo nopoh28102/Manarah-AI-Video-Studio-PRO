@@ -28,3 +28,5 @@ Alpha.10: transcript-aware short candidate selection, caption retiming and real 
 Alpha.11: fingerprinted bounded rendered preview cache and end-to-end packaged Electron media smoke test. Does not substitute for real Windows installation, long-project stress testing, or actual provider/hardware tests.
 
 Alpha.13 adds versioned project saves, local recovery and manifest interchange. Tests verify history de-duplication, roundtrip and no overwrite. Recovery is not a guarantee against disk failure; source files remain separate.
+
+Alpha.14: bounded local media stream using file byte ranges, content types and authorization registry. Node tests cover partial content, invalid range, HEAD and unsupported file type. No network media access.
