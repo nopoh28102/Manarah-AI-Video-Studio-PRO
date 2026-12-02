@@ -7,7 +7,7 @@ from providers import plan_with, eleven_voice, transcribe
 class Studio:
     def __init__(self,root):
         self.root=root; self.project={'clips':[]}; self.history=[]; self.events=queue.Queue(); self.busy=False; self.output=None
-        root.title('Manarah AI Video Studio PRO • Local Edition'); root.geometry('1080x720'); root.minsize(820,580)
+        root.title('Manarah AI Video Studio PRO • Local Edition'); root.geometry('1080x720'); root.minsize(1000,640)
         style=ttk.Style(root); style.theme_use('clam'); style.configure('TFrame',background='#172333'); style.configure('TLabel',background='#172333',foreground='#e8edf5'); style.configure('TButton',padding=7); style.configure('Title.TLabel',font=('Arial',22,'bold'),foreground='#e8cda4'); root.configure(bg='#172333')
         bar=ttk.Frame(root,padding=15); bar.pack(fill='x'); ttk.Label(bar,text='MANARAH  /  AI VIDEO STUDIO',style='Title.TLabel').pack(side='left'); ttk.Button(bar,text='Check tools',command=self.check).pack(side='right')
         body=ttk.Frame(root,padding=12); body.pack(fill='both',expand=True)
@@ -23,7 +23,10 @@ class Studio:
         for label,var in [('Animated title / عنوان',self.title)]: ttk.Label(right,text=label).pack(anchor='w'); ttk.Entry(right,textvariable=var,width=32).pack(fill='x')
         ttk.Label(right,text='Output format').pack(anchor='w',pady=(8,0)); ttk.Combobox(right,values=list(PRESETS),textvariable=self.preset,state='readonly').pack(fill='x')
         ttk.Checkbutton(right,text='Color enhancement',variable=self.grade).pack(anchor='w'); ttk.Checkbutton(right,text='Clean dialogue',variable=self.clean).pack(anchor='w'); ttk.Label(right,text='Music volume').pack(anchor='w'); ttk.Scale(right,from_=0,to=1,variable=self.volume).pack(fill='x')
-        for label,fn in [('Choose music / narration',lambda:self.asset('music')),('Import SRT captions',lambda:self.asset('subtitles')),('Clear music & captions',self.clear_assets),('Remove silence (selected)',self.auto_silence),('Local transcription (selected)',self.stt),('Claude editing plan',lambda:self.ai('claude')),('Codex editing plan',lambda:self.ai('codex')),('ElevenLabs voice (paid)',self.voice),('Save project',self.save),('Open project',self.load),('Render MP4',self.export),('Open last export',self.play)]: ttk.Button(right,text=label,command=fn).pack(fill='x',pady=2)
+        actions=ttk.Frame(right); actions.pack(fill='x',pady=4)
+        for i,(label,fn) in enumerate([('Music / narration',lambda:self.asset('music')),('Import SRT',lambda:self.asset('subtitles')),('Clear assets',self.clear_assets),('Remove silence',self.auto_silence),('Transcribe (local)',self.stt),('Claude plan',lambda:self.ai('claude')),('Codex plan',lambda:self.ai('codex')),('ElevenLabs voice',self.voice),('Save project',self.save),('Open project',self.load),('Create motion video',self.motion),('Render MP4',self.export),('Open last export',self.play)]):
+            ttk.Button(actions,text=label,command=fn).grid(row=i//2,column=i%2,sticky='ew',padx=2,pady=2)
+        actions.columnconfigure(0,weight=1); actions.columnconfigure(1,weight=1)
         root.after(100,self.poll); root.protocol('WM_DELETE_WINDOW',self.close)
     def close(self):
         if self.busy: mb.showinfo('Busy','Wait for active processing before closing.'); return
@@ -135,6 +138,18 @@ class Studio:
         if not voice: return
         p=fd.asksaveasfilename(defaultextension='.mp3')
         if p and mb.askyesno('Paid generation','This sends text to ElevenLabs and may consume paid credits. Generate?'): self.work(lambda:eleven_voice(text,voice,p),lambda r:mb.showinfo('Voice saved',r+'\nImport it as an audio bed if desired.'))
+    def motion(self):
+        if not self.guard(): return
+        from motion import create_motion
+        script=sd.askstring('Motion cards','Enter scenes separated by |. Arabic or English. Example: Welcome | Learn | Practice')
+        if not script: return
+        seconds=sd.askfloat('Motion cards','Seconds per scene',initialvalue=4,minvalue=2,maxvalue=12)
+        if seconds is None: return
+        p=fd.asksaveasfilename(defaultextension='.mp4',filetypes=[('MP4','*.mp4')]); preset=self.preset.get()
+        if p:
+            def done(result):
+                self.snapshot(); self.project['clips'].append({'path':result['output'],'start':0,'end':result['duration']}); self.output=result['output']; self.refresh(); mb.showinfo('Motion created','Video added to your timeline.')
+            self.work(lambda:create_motion(script.split('|'),p,preset,seconds),done)
     def export(self):
         if not self.guard(): return
         p=fd.asksaveasfilename(defaultextension='.mp4',filetypes=[('MP4','*.mp4')]); project=self.settings()

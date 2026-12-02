@@ -1,4 +1,4 @@
-# Manarah AI Video Studio PRO — v0.1.0 (functional preview)
+# Manarah AI Video Studio PRO — v0.1.1 (functional preview)
 
 Local-first desktop video editor. This is a working first version, not the complete PRO vision.
 
@@ -15,6 +15,8 @@ Reopen PowerShell, clone/download this repository, then run `py -3.12 studio.py`
 - Local Arabic transcription: `py -3.12 -m pip install faster-whisper`. First use downloads the small model. Source SRT timing must be realigned after cuts.
 - ElevenLabs direct TTS: set ELEVENLABS_API_KEY privately in your shell, then run the app from that shell and choose ElevenLabs voice. Requires a valid voice ID, API credits and approval in the UI. This is not OAuth.
 - MP4 export: 1080p landscape/portrait/square or 640x360 draft, hard cuts, fade-in/out title, SRT burn-in, fixed color enhancement, audio cleanup, optional music bed and loudness normalization.
+
+- Create motion video: generate 1–20 animated text scenes in Arabic or English, rendered entirely locally. This is a deterministic template, not generative AI footage.
 
 ## Verify
 `python -m unittest -v` generates actual test media, exports and decodes MP4 and validates duration, audio and source preservation. UI launch and Linux FFmpeg tests passed in development; Windows execution and external providers have not been verified.
