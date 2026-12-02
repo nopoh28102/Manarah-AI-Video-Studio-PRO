@@ -7,6 +7,7 @@ from providers import eleven_voice,transcribe
 from production import inventory,process_clip,inspect_media,render_motion_project,render_blender,comfy_generate,launch_openmontage,launch_weftcut
 from intelligence import analyze,local_plan,collaborative_plan,reference_profile,render_review
 from mcp_bridge import catalog,tool_call
+from character_studio import animate_character,generate_character,validate_image
 from storyboard import draft,produce
 from manarah_workflow import template,preview,prepare,batch,from_script
 from advanced import eleven_login,eleven_cli_voice,neural,install,extended_inventory
@@ -20,6 +21,8 @@ def db():
 def execute(op,d):
     if op=='probe':
         x=probe(d['path']);return {'duration':duration(x),'streams':x['streams']}
+    if op=='character_animate':return animate_character(d['reference'],d['expression'],d['audio'],d['output'],d.get('preset','landscape'),d.get('threshold',.035),progress)
+    if op=='character_generate':return generate_character(d['reference'],d['workflow'],d['prompt'],d['output'],int(d.get('port',8188)),progress)
     if op=='inventory': return extended_inventory()
     if op=='install': return install(d['kind'])
     if op=='eleven_login': return eleven_login()
@@ -48,6 +51,18 @@ def execute(op,d):
     if op=='weftcut':return {'pid':launch_weftcut(d['executable']).pid}
     if op=='mcp_list':return catalog(d['executable'])
     if op=='mcp_call':return tool_call(d['executable'],d['name'],d['arguments'])
+    if op.startswith('character_profile_'):
+        with db() as conn:
+            conn.execute('CREATE TABLE IF NOT EXISTS characters (name TEXT PRIMARY KEY, data TEXT NOT NULL)')
+            if op=='character_profile_save':
+                profile=d['profile'];name=str(profile['name']).strip()[:100]
+                if not name:raise ValueError('Character name required')
+                validate_image(profile['reference'])
+                if profile.get('expression'):validate_image(profile['expression'])
+                value={'name':name,'reference':profile['reference'],'expression':profile.get('expression',''),'voice':str(profile.get('voice',''))[:80],'description':str(profile.get('description',''))[:2000]}
+                conn.execute('INSERT INTO characters VALUES(?,?) ON CONFLICT(name) DO UPDATE SET data=excluded.data',(name,json.dumps(value,ensure_ascii=False)))
+                return value
+            if op=='character_profile_list':return [json.loads(row[0]) for row in conn.execute('SELECT data FROM characters ORDER BY name')]
     if op.startswith('project_'):
         with db() as conn:
             if op=='project_save':

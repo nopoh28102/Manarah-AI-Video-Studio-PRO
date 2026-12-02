@@ -1,4 +1,4 @@
-# Manarah AI Video Studio PRO — Electron rewrite (1.0.0-alpha.4)
+# Manarah AI Video Studio PRO — Electron rewrite (1.0.0-alpha.5)
 
 Electron + React + TypeScript desktop app. Python headless media workers, SQLite project storage and FFmpeg. Replaces the old Tkinter application; Git history preserves it.
 
@@ -18,3 +18,6 @@ Import sources, apply a template, approve automated cuts before adding timed lay
 The Production tab accepts an editable storyboard (1–12 scenes), optionally drafted by Claude/Codex. The local motion mode renders animated text scenes and composes them to a final MP4, with optional per-scene ElevenLabs narration. ComfyUI mode uses a user-supplied trusted API workflow with an exact `__MANARAH_PROMPT__` text placeholder per scene. Output is inserted in the timeline with a QC report. This does not bundle generative models, trained character rigs, or a verified third-party workflow.
 
 Electron also records job history (interrupted jobs on restart are labeled), stores an optional ElevenLabs key with OS-provided encryption, and has a Windows renderer-startup smoke test in CI. This is a history, not a resumable queued scheduler. Credentials remain local; use official CLI login or environment if secure storage is unavailable.
+
+## Character Studio
+Save reusable local profiles with reference, aligned alternate expression and optional voice ID. Render an audio-reactive two-image character shot locally (RMS mouth gate, not phoneme lip-sync) or run a trusted image-conditioned ComfyUI graph with exact `__MANARAH_REFERENCE__` and `__MANARAH_PROMPT__` placeholders. The reference is uploaded only to the local server; the graph's custom nodes must be trusted. Neural character generation is not verified without installed models.

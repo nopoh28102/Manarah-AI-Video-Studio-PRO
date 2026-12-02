@@ -14,3 +14,5 @@ Alpha.2 adds rendered full composite proxy preview preserving aspect ratio, two-
 Storyboard pipeline: validated editable scene JSON, optional authenticated agent draft, deterministic motion or user-reviewed local ComfyUI template per shot, optional paid narration, final composition and technical QA. Local motion path has a synthetic MP4 test. External calls remain unverified. No native SAM2/character rig or automatic aesthetic repair.
 
 Alpha.4: OS-encrypted optional credential storage, job history with interrupted/cancelled/failed states, and real Electron renderer startup smoke test (pending CI). No persisted raw prompts or media in job history. No automatic resume or parallel job scheduler yet.
+
+Alpha.5: fixes PyInstaller name collision. Character library in SQLite, deterministic 2D audio-reactive expression renderer and local reference-conditioned ComfyUI adapter. Test validates active/quiet rendered pixels. No 3D rig editor, phoneme lip-sync or bundled neural character model; references require user consent on reopen.
