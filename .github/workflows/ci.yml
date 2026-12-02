@@ -1,4 +1,4 @@
-name: Test video engine and build Windows executable
+name: Test and package Windows studio
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
@@ -11,7 +11,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
-      - run: python -m py_compile engine.py providers.py studio.py motion.py
+      - run: python -m py_compile engine.py providers.py studio.py motion.py pro_studio.py
       - run: python -m unittest -v
   windows:
     runs-on: windows-latest
@@ -20,11 +20,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: choco install ffmpeg -y --no-progress
-      - run: python -m unittest -v
-      - run: python -m pip install pyinstaller==6.11.1
-      - run: python -m PyInstaller --noconfirm --onedir --windowed --name ManarahStudio --exclude-module faster_whisper studio.py
+      - run: choco install ffmpeg innosetup -y --no-progress
+      - run: ./build-windows.ps1
+        shell: pwsh
       - uses: actions/upload-artifact@v4
         with:
-          name: ManarahStudio-Windows
-          path: dist/ManarahStudio/
+          name: ManarahStudio-Setup
+          path: release/ManarahStudio-Setup.exe
+          if-no-files-found: error
