@@ -16,7 +16,7 @@ jobs:
       - run: choco install ffmpeg -y --no-progress
       - run: python -m unittest discover -s backend -v
       - run: python -m pip install pyinstaller==6.11.1
-      - run: python -m PyInstaller --noconfirm --onedir --console --name worker --distpath backend-bin-temp --exclude-module faster_whisper backend/worker.py
+      - run: python -m PyInstaller --noconfirm --onedir --console --name worker --distpath backend-bin-temp --paths backend --exclude-module faster_whisper backend/worker.py
       - run: Move-Item backend-bin-temp/worker backend-bin
         shell: pwsh
       - run: Copy-Item backend/stt_runner.py backend-bin/stt_runner.py
@@ -30,6 +30,8 @@ jobs:
           if (!$result.ok) { throw $result.error }
           $result = '{"op":"project_load","data":{"name":"packaged-smoke"}}' | & ./backend-bin/worker.exe | ConvertFrom-Json
           if (!$result.ok) { throw $result.error }
+          $tpl = '{"op":"motion_templates","data":{}}' | & ./backend-bin/worker.exe | ConvertFrom-Json
+          if (!$tpl.ok -or $tpl.value.Count -lt 16) { throw 'Motion templates check failed' }
       - name: Validate prerequisite installer syntax
         shell: pwsh
         run: |

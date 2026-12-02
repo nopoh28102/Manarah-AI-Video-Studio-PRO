@@ -1,0 +1,1029 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Sparkles, Wand2, Play, Cpu, Sliders, ShieldCheck, Palette, Volume2,
+  UserCircle2, Captions, Scissors, HardDrive, RefreshCw, CheckCircle2, AlertTriangle,
+} from 'lucide-react';
+import type { Asset, Clip, ColorGrade, Lang, Layer, ProjectV2, WorkspaceMode } from '../types/studio';
+import { totalTimelineDuration } from '../core/nle.mjs';
+
+interface WorkspacePanelsProps {
+  lang: Lang;
+  mode: WorkspaceMode;
+  project: ProjectV2;
+  assets: Record<string, Asset>;
+  selectedClip: number;
+  selectedLayer: number;
+  busy: boolean;
+  report: any;
+  onPatchProject: (p: Partial<ProjectV2>) => void;
+  onUpdateClip: (index: number, patch: Partial<Clip>) => void;
+  onUpdateLayer: (index: number, patch: Partial<Layer>) => void;
+  onDeleteLayer: (index: number) => void;
+  onRunJob: <T = any>(op: string, data: any, onDone?: (r: T) => void) => Promise<T | undefined>;
+  onIngestRendered: (r: any, label?: string) => void;
+  onSetMotionHtml: (html: string) => void;
+  onLoadProject: (p: ProjectV2, name?: string) => void;
+  onMessage: (s: string) => void;
+  activeMotionFolder: string;
+  onActiveMotionFolderChange: (f: string) => void;
+}
+
+export default function WorkspacePanels(p: WorkspacePanelsProps) {
+  const api = (window as any).studio;
+  const clip = p.project.clips[p.selectedClip];
+  const layer = p.project.layers[p.selectedLayer];
+  const total = totalTimelineDuration(p.project.clips);
+
+  // Local studio state
+  const [templates, setTemplates] = useState<any[]>([]);
+  const [selectedTpl, setSelectedTpl] = useState('educational-explainer');
+  const [hfTitle, setHfTitle] = useState('تطوّر اللغة لدى الأطفال');
+  const [hfSub, setHfSub] = useState('ثلاث خطوات عملية للأخصائيين وأولياء الأمور');
+  const [hfItems, setHfItems] = useState('التواصل البصري\nالكلمات الأولى\nبناء الجمل اليومية');
+  const [hfBadge, setHfBadge] = useState('منارة للتعليم');
+  const [hfPrimary, setHfPrimary] = useState('#2EC4B6');
+  const [hfAccent, setHfAccent] = useState('#F4A261');
+  const [hfBg, setHfBg] = useState('#0E1B2A');
+  const [hfDuration, setHfDuration] = useState(6);
+  const [hfBrief, setHfBrief] = useState('');
+  const [hfProjects, setHfProjects] = useState<any[]>([]);
+  const [hfCode, setHfCode] = useState('');
+
+  // Remotion state
+  const [remotionInfo, setRemotionInfo] = useState<any>(null);
+  const [remEntry, setRemEntry] = useState('src/index.tsx');
+  const [remComp, setRemComp] = useState('Main');
+  const [remProps, setRemProps] = useState('{}');
+
+  // AI Orchestrator & 12 Agents & One-Prompt
+  const [providerCaps, setProviderCaps] = useState<any>(null);
+  const [aiProvider, setAiProvider] = useState('local-deterministic');
+  const [aiModel, setAiModel] = useState('');
+  const [localOnly, setLocalOnly] = useState(false);
+  const [therapySafe, setTherapySafe] = useState(true);
+  const [brief, setBrief] = useState('أنشئ فيديو تعليمياً احترافياً عن مهارات التواصل والنطق لدى الأطفال مع رسوم توضيحية وموشن جرافيك هادئ مناسب لمنصة منارة.');
+  const [agentSession, setAgentSession] = useState<any>(null);
+  const [blueprintJson, setBlueprintJson] = useState('');
+  const [styleProfiles, setStyleProfiles] = useState<any[]>([]);
+  const [brandKits, setBrandKits] = useState<any[]>([]);
+
+  // Audio & Voice
+  const [voiceId, setVoiceId] = useState('');
+  const [voiceText, setVoiceText] = useState('');
+  const [voiceSecret, setVoiceSecret] = useState('');
+  const [keyStatus, setKeyStatus] = useState<any>(null);
+
+  // Character Studio PRO
+  const [charProfile, setCharProfile] = useState({
+    name: 'نور — شخصية منارة',
+    identity: 'مرشدة تعليمية عربية ودودة للأطفال',
+    reference: '',
+    expression: '',
+    voiceProfile: '',
+    clothing: 'سترة فيروزية هادئة',
+    proportions: 'stylized-educational',
+    description: '',
+  });
+  const [charAudio, setCharAudio] = useState('');
+  const [charList, setCharList] = useState<any[]>([]);
+  const [charPrompt, setCharPrompt] = useState('');
+  const [meshAsset, setMeshAsset] = useState<Asset | null>(null);
+
+  // Captions & Shorts
+  const [captionRows, setCaptionRows] = useState<{ start: number; end: number; text: string }[]>([]);
+  const [shortSrc, setShortSrc] = useState<Asset | null>(null);
+  const [shortSrt, setShortSrt] = useState<Asset | null>(null);
+  const [shortRows, setShortRows] = useState<any[]>([]);
+  const [shortPreset, setShortPreset] = useState<'portrait' | 'square' | 'social_4_5'>('portrait');
+  const [shortFocus, setShortFocus] = useState(0.5);
+
+  // Render & Engines
+  const [encoder, setEncoder] = useState('libx264');
+  const [qualityPlatform, setQualityPlatform] = useState<'youtube' | 'broadcast' | 'reels' | 'therapy'>('youtube');
+  const [hwProfile, setHwProfile] = useState<any>(null);
+  const [engineMgr, setEngineMgr] = useState<any>(null);
+  const [mcpName, setMcpName] = useState('');
+  const [mcpArgs, setMcpArgs] = useState('{}');
+
+  // Auto-load lightweight catalog when entering Motion / Engines / AI
+  useEffect(() => {
+    if (p.mode === 'motion' && !templates.length && !p.busy) {
+      void p.onRunJob('motion_templates', {}, (rows) => setTemplates(rows || []));
+    }
+    if (p.mode === 'ai' && !providerCaps && !p.busy) {
+      void p.onRunJob('provider_caps', {}, (caps) => setProviderCaps(caps));
+    }
+    if (p.mode === 'engines' && !engineMgr && !p.busy) {
+      void p.onRunJob('engine_manager', {}, (m) => setEngineMgr(m));
+    }
+  }, [p.mode]);
+
+  // Load HyperFrames project when activeMotionFolder changes externally (e.g. "Edit" chip on timeline)
+  useEffect(() => {
+    if (!p.activeMotionFolder || p.busy) return;
+    void p.onRunJob('hf_load', { folder: p.activeMotionFolder }, (loaded: any) => {
+      if (!loaded?.meta) return;
+      const pr = loaded.meta.props || {};
+      setSelectedTpl(loaded.meta.templateId || 'educational-explainer');
+      setHfTitle(pr.title || '');
+      setHfSub(pr.subtitle || '');
+      setHfBadge(pr.badge || '');
+      setHfItems(Array.isArray(pr.items) ? pr.items.join('\n') : '');
+      if (pr.primaryColor) setHfPrimary(pr.primaryColor);
+      if (pr.accentColor) setHfAccent(pr.accentColor);
+      if (pr.bgColor) setHfBg(pr.bgColor);
+      if (loaded.meta.duration) setHfDuration(loaded.meta.duration);
+      setHfCode(loaded.html || '');
+      p.onSetMotionHtml(loaded.html || '');
+    });
+  }, [p.activeMotionFolder]);
+
+  async function pickOne(kind: string): Promise<Asset | undefined> {
+    const res = await api.pick(kind);
+    return res?.[0];
+  }
+
+  function applyColorPreset(preset: 'clean' | 'warm' | 'cinema' | 'clinical' | 'reset') {
+    const presets: Record<string, ColorGrade> = {
+      clean: { ...p.project.colorGrade, enabled: true, brightness: 0.02, contrast: 1.06, saturation: 1.06, gamma: 1.0, temperature: 0.02, tint: 0, vignette: 0.08 },
+      warm: { ...p.project.colorGrade, enabled: true, brightness: 0.02, contrast: 1.05, saturation: 1.1, gamma: 1.02, temperature: 0.14, tint: -0.02, vignette: 0.12 },
+      cinema: { ...p.project.colorGrade, enabled: true, brightness: -0.02, contrast: 1.16, saturation: 1.12, gamma: 0.96, temperature: 0.08, tint: 0.03, vignette: 0.28 },
+      clinical: { ...p.project.colorGrade, enabled: true, brightness: 0.03, contrast: 1.03, saturation: 0.96, gamma: 1.02, temperature: -0.04, tint: 0, vignette: 0 },
+      reset: { ...p.project.colorGrade, enabled: false, brightness: 0, contrast: 1, saturation: 1, gamma: 1, temperature: 0, tint: 0, vignette: 0, lutPath: '' },
+    };
+    p.onPatchProject({ colorGrade: presets[preset], grade: preset !== 'reset' });
+  }
+
+  function selectTemplate(id: string) {
+    setSelectedTpl(id);
+    const tpl = templates.find((x) => x.id === id);
+    if (!tpl?.defaults) return;
+    setHfTitle(tpl.defaults.title || '');
+    setHfSub(tpl.defaults.subtitle || '');
+    setHfBadge(tpl.defaults.badge || '');
+    setHfItems((tpl.defaults.items || []).join('\n'));
+    setHfBg(tpl.defaults.bgColor || '#0E1B2A');
+    setHfPrimary(tpl.defaults.primaryColor || '#2EC4B6');
+    setHfAccent(tpl.defaults.accentColor || '#F4A261');
+    setHfDuration(tpl.duration || 6);
+  }
+
+  async function createOrUpdateHyperFrames() {
+    const props = {
+      title: hfTitle,
+      subtitle: hfSub,
+      badge: hfBadge,
+      items: hfItems.split('\n').map((s) => s.trim()).filter(Boolean),
+      bgColor: hfBg,
+      primaryColor: hfPrimary,
+      accentColor: hfAccent,
+      textColor: '#F4F7FB',
+      rtl: p.lang === 'ar',
+    };
+    if (p.activeMotionFolder) {
+      await p.onRunJob('hf_update', { folder: p.activeMotionFolder, props, duration: hfDuration, preset: p.project.preset }, (r: any) => {
+        setHfCode(r.html);
+        p.onSetMotionHtml(r.html);
+        p.onMessage(`Updated HyperFrames scene v${r.meta.version}`);
+      });
+    } else {
+      await p.onRunJob('hf_create', { name: hfTitle || 'Manarah Motion', templateId: selectedTpl, props, duration: hfDuration, preset: p.project.preset }, (r: any) => {
+        p.onActiveMotionFolderChange(r.folder);
+        setHfCode(r.html);
+        p.onSetMotionHtml(r.html);
+        p.onMessage('Created HyperFrames project — live preview active');
+      });
+    }
+  }
+
+  async function renderHyperFramesToTimeline() {
+    let folder = p.activeMotionFolder;
+    if (!folder) {
+      const props = {
+        title: hfTitle,
+        subtitle: hfSub,
+        badge: hfBadge,
+        items: hfItems.split('\n').map((s) => s.trim()).filter(Boolean),
+        bgColor: hfBg,
+        primaryColor: hfPrimary,
+        accentColor: hfAccent,
+        textColor: '#F4F7FB',
+        rtl: p.lang === 'ar',
+      };
+      const created: any = await p.onRunJob('hf_create', { name: hfTitle || 'Motion', templateId: selectedTpl, props, duration: hfDuration, preset: p.project.preset });
+      if (!created) return;
+      folder = created.folder;
+      p.onActiveMotionFolderChange(folder);
+      p.onSetMotionHtml(created.html);
+    }
+    const output = await api.output('mp4');
+    if (!output) return;
+    await p.onRunJob('hf_render', { folder, output }, (r: any) => {
+      p.onIngestRendered(r, hfTitle || 'HyperFrames Motion');
+      p.onMessage(`Rendered HyperFrames MP4 (${r.renderer}) and linked to timeline`);
+    });
+  }
+
+  return (
+    <div className="pro-panel inspector-panel">
+      <div className="panel-head">
+        <span>{p.mode.toUpperCase()} STUDIO</span>
+        <span className="pill">{p.project.preset}</span>
+      </div>
+
+      <div className="inspector-scroll">
+        {/* 1. EDITING WORKSPACE */}
+        {p.mode === 'editing' && (
+          <>
+            <div className="card-section">
+              <div className="sec-title"><Sliders size={13} /> Project Format & Framing</div>
+              <label>Output Format
+                <select value={p.project.preset} onChange={(e) => p.onPatchProject({ preset: e.target.value })}>
+                  <option value="landscape">16:9 — 1080p Full HD</option>
+                  <option value="uhd">16:9 — 4K UHD (3840x2160)</option>
+                  <option value="portrait">9:16 — Reels / Shorts</option>
+                  <option value="square">1:1 — Square</option>
+                  <option value="social_4_5">4:5 — Social Feed</option>
+                  <option value="draft">Draft 360p Fast</option>
+                </select>
+              </label>
+              <div className="row-2">
+                <label>Framing
+                  <select value={p.project.fit} onChange={(e) => p.onPatchProject({ fit: e.target.value as any })}>
+                    <option value="contain">Fit (Contain)</option>
+                    <option value="cover">Fill (Crop)</option>
+                  </select>
+                </label>
+                <label>FPS
+                  <select value={p.project.fps} onChange={(e) => p.onPatchProject({ fps: +e.target.value })}>
+                    <option value={24}>24 fps</option>
+                    <option value={25}>25 fps</option>
+                    <option value={30}>30 fps</option>
+                    <option value={60}>60 fps</option>
+                  </select>
+                </label>
+              </div>
+              <label>Opening Title (Arabic / English)
+                <input value={p.project.title} onChange={(e) => p.onPatchProject({ title: e.target.value })} placeholder="منارة | عنوان الفيديو" />
+              </label>
+            </div>
+
+            {clip && (
+              <div className="card-section">
+                <div className="sec-title">Selected Clip #{p.selectedClip + 1}</div>
+                <div className="row-2">
+                  <label>In (s)<input type="number" step="0.1" min="0" value={clip.start} onChange={(e) => p.onUpdateClip(p.selectedClip, { start: +e.target.value })} /></label>
+                  <label>Out (s)<input type="number" step="0.1" min="0.15" value={clip.end} onChange={(e) => p.onUpdateClip(p.selectedClip, { end: +e.target.value })} /></label>
+                </div>
+                <div className="row-2">
+                  <label>Speed ({clip.speed || 1}x)
+                    <input type="range" min="0.25" max="4" step="0.25" value={clip.speed || 1} onChange={(e) => p.onUpdateClip(p.selectedClip, { speed: +e.target.value })} />
+                  </label>
+                  <label>Freeze Tail (s)
+                    <input type="number" min="0" max="15" step="0.5" value={clip.freezeFrame || 0} onChange={(e) => p.onUpdateClip(p.selectedClip, { freezeFrame: +e.target.value })} />
+                  </label>
+                </div>
+                <div className="row-2">
+                  <label>Fade In (s)<input type="number" min="0" max="5" step="0.1" value={clip.fadeIn || 0} onChange={(e) => p.onUpdateClip(p.selectedClip, { fadeIn: +e.target.value })} /></label>
+                  <label>Fade Out (s)<input type="number" min="0" max="5" step="0.1" value={clip.fadeOut || 0} onChange={(e) => p.onUpdateClip(p.selectedClip, { fadeOut: +e.target.value })} /></label>
+                </div>
+                <label className="check-row">
+                  <input type="checkbox" checked={!!clip.reverse} onChange={(e) => p.onUpdateClip(p.selectedClip, { reverse: e.target.checked })} />
+                  Reverse Clip Playback
+                </label>
+                <div className="row-2">
+                  <label>Transition In
+                    <select
+                      value={clip.transitionIn?.type || 'none'}
+                      onChange={(e) => p.onUpdateClip(p.selectedClip, { transitionIn: { type: e.target.value as any, duration: clip.transitionIn?.duration || 0.45 } })}
+                    >
+                      {['none', 'fade', 'dissolve', 'fadeblack', 'wipeleft', 'wiperight', 'slideleft', 'slideright', 'circleopen'].map((tr) => (
+                        <option key={tr} value={tr}>{tr}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>Trans. Dur (s)
+                    <input
+                      type="number"
+                      min="0.1"
+                      max="2.5"
+                      step="0.05"
+                      value={clip.transitionIn?.duration || 0.45}
+                      onChange={(e) => p.onUpdateClip(p.selectedClip, { transitionIn: { type: clip.transitionIn?.type || 'dissolve', duration: +e.target.value } })}
+                    />
+                  </label>
+                </div>
+              </div>
+            )}
+
+            {layer && (
+              <div className="card-section">
+                <div className="sec-title">Selected Layer #{p.selectedLayer + 1} ({layer.kind})</div>
+                <div className="row-2">
+                  <label>Start (s)<input type="number" step="0.1" min="0" value={layer.start} onChange={(e) => p.onUpdateLayer(p.selectedLayer, { start: +e.target.value })} /></label>
+                  <label>Duration (s)<input type="number" step="0.1" min="0.1" value={layer.duration} onChange={(e) => p.onUpdateLayer(p.selectedLayer, { duration: +e.target.value })} /></label>
+                </div>
+                {layer.kind === 'text' ? (
+                  <>
+                    <label>Arabic / English Text<textarea value={layer.text || ''} onChange={(e) => p.onUpdateLayer(p.selectedLayer, { text: e.target.value })} /></label>
+                    <div className="row-2">
+                      <label>Color<input type="color" value={layer.color || '#ffffff'} onChange={(e) => p.onUpdateLayer(p.selectedLayer, { color: e.target.value })} /></label>
+                      <label>Size<input type="number" min="16" max="140" value={layer.fontSize || 42} onChange={(e) => p.onUpdateLayer(p.selectedLayer, { fontSize: +e.target.value })} /></label>
+                    </div>
+                    <label>Animation
+                      <select value={layer.animation || 'fade'} onChange={(e) => p.onUpdateLayer(p.selectedLayer, { animation: e.target.value as any })}>
+                        <option value="fade">Fade</option>
+                        <option value="slide-up">Slide Up</option>
+                        <option value="pop">Pop Scale</option>
+                      </select>
+                    </label>
+                  </>
+                ) : layer.kind === 'audio' ? (
+                  <label>Volume ({Math.round((layer.volume ?? 0.8) * 100)}%)
+                    <input type="range" min="0" max="2" step="0.05" value={layer.volume ?? 0.8} onChange={(e) => p.onUpdateLayer(p.selectedLayer, { volume: +e.target.value })} />
+                  </label>
+                ) : (
+                  <>
+                    <div className="row-2">
+                      <label>X ({layer.x ?? 0.05})<input type="range" min="0" max="0.95" step="0.02" value={layer.x ?? 0.05} onChange={(e) => p.onUpdateLayer(p.selectedLayer, { x: +e.target.value })} /></label>
+                      <label>Y ({layer.y ?? 0.05})<input type="range" min="0" max="0.95" step="0.02" value={layer.y ?? 0.05} onChange={(e) => p.onUpdateLayer(p.selectedLayer, { y: +e.target.value })} /></label>
+                    </div>
+                    <div className="row-2">
+                      <label>Width<input type="range" min="0.08" max="1" step="0.02" value={layer.width ?? 0.35} onChange={(e) => p.onUpdateLayer(p.selectedLayer, { width: +e.target.value })} /></label>
+                      <label>Opacity<input type="range" min="0.1" max="1" step="0.05" value={layer.opacity ?? 1} onChange={(e) => p.onUpdateLayer(p.selectedLayer, { opacity: +e.target.value })} /></label>
+                    </div>
+                    <label>Rotation ({layer.rotation ?? 0}°)<input type="range" min="-180" max="180" step="1" value={layer.rotation ?? 0} onChange={(e) => p.onUpdateLayer(p.selectedLayer, { rotation: +e.target.value })} /></label>
+                  </>
+                )}
+                <button className="danger wide" onClick={() => p.onDeleteLayer(p.selectedLayer)}>Delete Layer</button>
+              </div>
+            )}
+          </>
+        )}
+
+        {/* 2. AI PRODUCTION & 12-AGENT STUDIO & ONE-PROMPT */}
+        {p.mode === 'ai' && (
+          <>
+            <div className="card-section">
+              <div className="sec-title"><Wand2 size={13} /> AI Orchestrator & 12-Role Studio</div>
+              {providerCaps && (
+                <div className="status-chips">
+                  {Object.entries(providerCaps.providers).map(([k, v]: [string, any]) => (
+                    <span key={k} className={'chip ' + (v.installed ? 'ok' : 'miss')}>{k}: {v.installed ? 'OK' : 'N/A'}</span>
+                  ))}
+                </div>
+              )}
+              <div className="row-2">
+                <label>AI Provider
+                  <select value={aiProvider} onChange={(e) => setAiProvider(e.target.value)}>
+                    <option value="local-deterministic">Local Offline (Zero Cost)</option>
+                    <option value="codex">Codex CLI (Official Session)</option>
+                    <option value="claude">Claude Code (Official Session)</option>
+                    <option value="both">Claude + Codex Team</option>
+                    <option value="gemini">Gemini CLI</option>
+                    <option value="ollama">Ollama Local Model</option>
+                  </select>
+                </label>
+                {aiProvider === 'ollama' && (
+                  <label>Ollama Model<input value={aiModel} onChange={(e) => setAiModel(e.target.value)} placeholder="qwen2.5:7b" /></label>
+                )}
+              </div>
+              <label className="check-row">
+                <input type="checkbox" checked={localOnly} onChange={(e) => setLocalOnly(e.target.checked)} />
+                <ShieldCheck size={13} /> Local-Only Privacy Mode (Blocks cloud CLIs for sensitive child/therapy recordings)
+              </label>
+              <label>One-Prompt Video / Production Brief
+                <textarea rows={4} value={brief} onChange={(e) => setBrief(e.target.value)} />
+              </label>
+              <button
+                className="action-primary wide"
+                disabled={p.busy || !brief.trim()}
+                onClick={() => {
+                  if (aiProvider !== 'local-deterministic' && aiProvider !== 'ollama' && !confirm(`Run 12-Role Production Studio with ${aiProvider} using your official signed-in session?`)) return;
+                  void p.onRunJob('agents_12_run', { brief, provider: aiProvider, model: aiModel, localOnly }, (res: any) => {
+                    setAgentSession(res);
+                    setBlueprintJson(JSON.stringify(res.blueprint, null, 2));
+                    p.onMessage(`12-Agent Studio completed (${res.decisions?.length || 12} roles)`);
+                  });
+                }}
+              >
+                <Sparkles size={13} /> Run 12-Role Production Studio
+              </button>
+
+              {agentSession?.decisions && (
+                <div className="agent-log">
+                  {agentSession.decisions.map((d: any, i: number) => (
+                    <div key={i} className="agent-row">
+                      <strong>{d.titleAr || d.role}</strong>
+                      <small>{d.notes}</small>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {blueprintJson && (
+                <>
+                  <label>Editable Production Blueprint (JSON)
+                    <textarea rows={7} dir="ltr" value={blueprintJson} onChange={(e) => setBlueprintJson(e.target.value)} />
+                  </label>
+                  <button
+                    className="action-accent wide"
+                    disabled={p.busy}
+                    onClick={async () => {
+                      let bp: any;
+                      try { bp = JSON.parse(blueprintJson); } catch { p.onMessage('Invalid blueprint JSON'); return; }
+                      const output = await api.output('mp4');
+                      if (!output) return;
+                      await p.onRunJob('one_prompt_produce', { blueprint: bp, output, preset: p.project.preset }, (res: any) => {
+                        p.onIngestRendered(res, bp.title || 'One-Prompt Video');
+                        p.onMessage(`One-Prompt Video rendered (${res.scenes?.length} editable HyperFrames scenes)`);
+                      });
+                    }}
+                  >
+                    <Play size={13} /> Produce Full Video & Assemble Timeline
+                  </button>
+                </>
+              )}
+            </div>
+
+            <div className="card-section">
+              <div className="sec-title">Semantic Video Intelligence & Reference Style</div>
+              <label className="check-row">
+                <input type="checkbox" checked={therapySafe} onChange={(e) => setTherapySafe(e.target.checked)} />
+                Speech Therapy & Special-Ed Safety Guard (Protect intentional repetition & wait pauses)
+              </label>
+              <div className="btn-stack">
+                <button disabled={p.busy || !total} onClick={() => void p.onRunJob('semantic_pro', { project: p.project, therapySafe })}>
+                  Run Semantic Analysis + Editing Plan
+                </button>
+                <button
+                  disabled={p.busy}
+                  onClick={async () => {
+                    const f = await pickOne('video');
+                    if (!f) return;
+                    await p.onRunJob('style_analyze', { path: f.path, name: f.name, save: true }, () => {
+                      void p.onRunJob('style_list', {}, (rows) => setStyleProfiles(rows || []));
+                    });
+                  }}
+                >
+                  Analyze Reference Video & Save Style Profile
+                </button>
+                <button disabled={p.busy} onClick={() => void p.onRunJob('brand_kit_list', {}, (rows) => setBrandKits(rows || []))}>
+                  Load Manarah Brand Kits ({brandKits.length || 1})
+                </button>
+              </div>
+              {styleProfiles.map((sp) => (
+                <div key={sp.id} className="mini-card">
+                  <strong>{sp.name}</strong> · {sp.pacingClass} · ASL {sp.averageShotLengthSec}s
+                  <button onClick={() => p.onPatchProject({ colorGrade: { ...p.project.colorGrade, ...sp.recommendedColorGrade } })}>Apply Style Grade</button>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
+        {/* 3. MOTION GRAPHICS STUDIO (HYPERFRAMES + REMOTION + 17 TEMPLATES) */}
+        {p.mode === 'motion' && (
+          <>
+            <div className="card-section">
+              <div className="sec-title"><Sparkles size={13} /> HyperFrames Primary Motion Studio (17 Templates)</div>
+              <label>Template Gallery
+                <select value={selectedTpl} onChange={(e) => selectTemplate(e.target.value)}>
+                  {templates.map((tpl) => (
+                    <option key={tpl.id} value={tpl.id}>
+                      {p.lang === 'ar' ? `${tpl.nameAr} (${tpl.category})` : `${tpl.nameEn} — ${tpl.category}`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>Title (Arabic RTL + Tashkeel supported)<input value={hfTitle} onChange={(e) => setHfTitle(e.target.value)} /></label>
+              <label>Subtitle<input value={hfSub} onChange={(e) => setHfSub(e.target.value)} /></label>
+              <label>Badge / Label<input value={hfBadge} onChange={(e) => setHfBadge(e.target.value)} /></label>
+              <label>Bullet Points / Stats (one per line)<textarea rows={3} value={hfItems} onChange={(e) => setHfItems(e.target.value)} /></label>
+              <div className="row-3">
+                <label>BG<input type="color" value={hfBg} onChange={(e) => setHfBg(e.target.value)} /></label>
+                <label>Primary<input type="color" value={hfPrimary} onChange={(e) => setHfPrimary(e.target.value)} /></label>
+                <label>Accent<input type="color" value={hfAccent} onChange={(e) => setHfAccent(e.target.value)} /></label>
+              </div>
+              <label>Duration (s)<input type="number" min="2" max="60" step="0.5" value={hfDuration} onChange={(e) => setHfDuration(+e.target.value)} /></label>
+              <div className="row-2">
+                <button className="action-primary" disabled={p.busy} onClick={createOrUpdateHyperFrames}>Live Preview Scene</button>
+                <button className="action-accent" disabled={p.busy} onClick={renderHyperFramesToTimeline}>Render MP4 → Timeline</button>
+              </div>
+              <div className="row-2">
+                <button disabled={p.busy} onClick={() => { p.onActiveMotionFolderChange(''); p.onMessage('Ready for new HyperFrames scene'); }}>+ New Scene</button>
+                <button disabled={p.busy} onClick={() => void p.onRunJob('hf_list', {}, (rows) => setHfProjects(rows || []))}>Saved Scenes ({hfProjects.length})</button>
+              </div>
+              {hfProjects.length > 0 && (
+                <div className="mini-list">
+                  {hfProjects.slice(0, 8).map((pr) => (
+                    <button key={pr.folder} onClick={() => p.onActiveMotionFolderChange(pr.folder)}>
+                      {pr.name} · v{pr.version} · {pr.duration}s
+                    </button>
+                  ))}
+                </div>
+              )}
+              <label>AI HyperFrames Scene Prompt (Codex / Claude)
+                <textarea rows={2} value={hfBrief} onChange={(e) => setHfBrief(e.target.value)} placeholder="مثال: موشن 15 ثانية يشرح مراحل تطور اللغة..." />
+              </label>
+              <button
+                disabled={p.busy || !hfBrief.trim()}
+                onClick={() => {
+                  const prov = aiProvider === 'claude' ? 'claude' : 'codex';
+                  if (!confirm(`Generate HyperFrames scene using ${prov}?`)) return;
+                  void p.onRunJob('hf_ai_generate', { brief: hfBrief, provider: prov, preset: p.project.preset, duration: hfDuration }, (r: any) => {
+                    p.onActiveMotionFolderChange(r.folder);
+                    p.onSetMotionHtml(r.html);
+                    p.onMessage('AI generated HyperFrames scene — previewing live');
+                  });
+                }}
+              >
+                Generate Motion Scene with AI
+              </button>
+            </div>
+
+            <div className="card-section">
+              <div className="sec-title">Remotion Composition Studio</div>
+              <div className="row-2">
+                <button
+                  disabled={p.busy}
+                  onClick={async () => {
+                    const folder = await pickOne('folder');
+                    if (!folder) return;
+                    await p.onRunJob('remotion_inspect', { folder: folder.path }, (info) => setRemotionInfo(info));
+                  }}
+                >
+                  Inspect Remotion Folder
+                </button>
+                <button
+                  disabled={p.busy}
+                  onClick={async () => {
+                    try {
+                      const folder = await pickOne('managed-remotion');
+                      if (!folder) return;
+                      await p.onRunJob('remotion_inspect', { folder: folder.path }, (info) => setRemotionInfo(info));
+                    } catch (e: any) { p.onMessage(e.message); }
+                  }}
+                >
+                  Managed Workspace
+                </button>
+              </div>
+              {remotionInfo && (
+                <div className="mini-card">
+                  <small>{remotionInfo.licenseNotice}</small>
+                  {(remotionInfo.compositions || []).map((c: any) => (
+                    <button key={c.id} onClick={() => { setRemEntry(c.entry); setRemComp(c.id); }}>
+                      {c.id} ({c.width}x{c.height} · {c.fps}fps)
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="row-2">
+                <label>Entry<input value={remEntry} onChange={(e) => setRemEntry(e.target.value)} /></label>
+                <label>Composition<input value={remComp} onChange={(e) => setRemComp(e.target.value)} /></label>
+              </div>
+              <label>Dynamic Props JSON<textarea rows={2} dir="ltr" value={remProps} onChange={(e) => setRemProps(e.target.value)} /></label>
+              <button
+                disabled={p.busy}
+                onClick={async () => {
+                  const folder = remotionInfo?.folder ? { path: remotionInfo.folder } : await pickOne('folder');
+                  if (!folder) return;
+                  let parsedProps = {};
+                  try { parsedProps = JSON.parse(remProps || '{}'); } catch { p.onMessage('Invalid props JSON'); return; }
+                  const output = await api.output('mp4');
+                  if (!output) return;
+                  await p.onRunJob('remotion_props_render', { folder: folder.path, entry: remEntry, composition: remComp, props: parsedProps, output }, (r) => p.onIngestRendered(r, remComp));
+                }}
+              >
+                Render Remotion Composition
+              </button>
+            </div>
+          </>
+        )}
+
+        {/* 4. AUDIO STUDIO */}
+        {p.mode === 'audio' && (
+          <>
+            <div className="card-section">
+              <div className="sec-title"><Volume2 size={13} /> Loudness Target & DSP Chain</div>
+              <label>Platform Loudness Preset
+                <select
+                  value={p.project.audioMaster.platformPreset}
+                  onChange={(e) => {
+                    const presets: Record<string, any> = {
+                      youtube: { targetLufs: -14, truePeak: -1, lra: 11 },
+                      broadcast: { targetLufs: -16, truePeak: -1.5, lra: 11 },
+                      reels: { targetLufs: -14, truePeak: -1, lra: 9 },
+                      therapy: { targetLufs: -18, truePeak: -1.5, lra: 7 },
+                      cinema: { targetLufs: -23, truePeak: -2, lra: 15 },
+                    };
+                    const k = e.target.value as any;
+                    p.onPatchProject({ audioMaster: { ...p.project.audioMaster, platformPreset: k, ...(presets[k] || {}) } });
+                  }}
+                >
+                  <option value="youtube">YouTube / Web (-14 LUFS / -1 dBTP)</option>
+                  <option value="broadcast">Broadcast / Podcast (-16 LUFS / -1.5 dBTP)</option>
+                  <option value="reels">Reels / TikTok (-14 LUFS / -1 dBTP)</option>
+                  <option value="therapy">Speech Therapy Clear (-18 LUFS / -1.5 dBTP)</option>
+                  <option value="cinema">EBU R128 Cinema (-23 LUFS / -2 dBTP)</option>
+                  <option value="custom">Custom Target</option>
+                </select>
+              </label>
+              <div className="row-2">
+                <label>Target LUFS<input type="number" step="0.5" min="-30" max="-6" value={p.project.audioMaster.targetLufs} onChange={(e) => p.onPatchProject({ audioMaster: { ...p.project.audioMaster, platformPreset: 'custom', targetLufs: +e.target.value } })} /></label>
+                <label>True Peak (dBTP)<input type="number" step="0.1" min="-6" max="-0.1" value={p.project.audioMaster.truePeak} onChange={(e) => p.onPatchProject({ audioMaster: { ...p.project.audioMaster, platformPreset: 'custom', truePeak: +e.target.value } })} /></label>
+              </div>
+              <div className="row-3">
+                <label>EQ Low ({p.project.audioMaster.eqLow}dB)<input type="range" min="-12" max="12" step="1" value={p.project.audioMaster.eqLow} onChange={(e) => p.onPatchProject({ audioMaster: { ...p.project.audioMaster, eqLow: +e.target.value } })} /></label>
+                <label>EQ Mid ({p.project.audioMaster.eqMid}dB)<input type="range" min="-12" max="12" step="1" value={p.project.audioMaster.eqMid} onChange={(e) => p.onPatchProject({ audioMaster: { ...p.project.audioMaster, eqMid: +e.target.value } })} /></label>
+                <label>EQ High ({p.project.audioMaster.eqHigh}dB)<input type="range" min="-12" max="12" step="1" value={p.project.audioMaster.eqHigh} onChange={(e) => p.onPatchProject({ audioMaster: { ...p.project.audioMaster, eqHigh: +e.target.value } })} /></label>
+              </div>
+              <div className="check-grid">
+                <label className="check-row"><input type="checkbox" checked={p.project.audioMaster.noiseReduction} onChange={(e) => p.onPatchProject({ audioMaster: { ...p.project.audioMaster, noiseReduction: e.target.checked } })} /> Noise Reduction</label>
+                <label className="check-row"><input type="checkbox" checked={p.project.audioMaster.echoReduction} onChange={(e) => p.onPatchProject({ audioMaster: { ...p.project.audioMaster, echoReduction: e.target.checked } })} /> Echo Gate</label>
+                <label className="check-row"><input type="checkbox" checked={p.project.audioMaster.deEsser} onChange={(e) => p.onPatchProject({ audioMaster: { ...p.project.audioMaster, deEsser: e.target.checked } })} /> De-Esser</label>
+                <label className="check-row"><input type="checkbox" checked={p.project.audioMaster.compressor} onChange={(e) => p.onPatchProject({ audioMaster: { ...p.project.audioMaster, compressor: e.target.checked } })} /> Compressor</label>
+                <label className="check-row"><input type="checkbox" checked={p.project.audioMaster.ducking} onChange={(e) => p.onPatchProject({ audioMaster: { ...p.project.audioMaster, ducking: e.target.checked } })} /> Music Ducking</label>
+              </div>
+              <label>Background Music Volume ({Math.round(p.project.music_volume * 100)}%)
+                <input type="range" min="0" max="1" step="0.02" value={p.project.music_volume} onChange={(e) => p.onPatchProject({ music_volume: +e.target.value })} />
+              </label>
+              <button disabled={p.busy} onClick={async () => { const a = await pickOne('audio'); if (a) p.onPatchProject({ music: a.path }); }}>Attach Background Music</button>
+            </div>
+
+            <div className="card-section">
+              <div className="sec-title">ElevenLabs Official Narration</div>
+              <label>Voice ID<input value={voiceId} onChange={(e) => setVoiceId(e.target.value)} placeholder="Official ElevenLabs Voice ID" /></label>
+              <label>Narration Script<textarea rows={3} value={voiceText} onChange={(e) => setVoiceText(e.target.value)} /></label>
+              <div className="row-2">
+                <button disabled={p.busy} onClick={() => { if (confirm('Launch official ElevenLabs CLI login?')) void p.onRunJob('eleven_login', {}); }}>Official CLI Login</button>
+                <button
+                  className="action-primary"
+                  disabled={p.busy || !voiceId.trim() || !voiceText.trim()}
+                  onClick={async () => {
+                    if (!confirm('Generate narration via ElevenLabs (consumes voice credits)?')) return;
+                    const output = await api.output('mp3');
+                    if (!output) return;
+                    await p.onRunJob('voice', { voice: voiceId, text: voiceText, output }, (r: any) => {
+                      if (r?.output) p.onPatchProject({ music: r.output });
+                    });
+                  }}
+                >
+                  Generate Voice MP3
+                </button>
+              </div>
+              <label>Optional Encrypted API Key<input type="password" value={voiceSecret} onChange={(e) => setVoiceSecret(e.target.value)} /></label>
+              <button onClick={async () => { await api.saveKey(voiceSecret); setVoiceSecret(''); setKeyStatus(await api.keyStatus()); }}>Save / Clear Encrypted Key</button>
+              {keyStatus && <small>Configured: {String(keyStatus.configured)} · OS Encryption: {String(keyStatus.encrypted)}</small>}
+            </div>
+          </>
+        )}
+
+        {/* 5. COLOR GRADING */}
+        {p.mode === 'color' && (
+          <div className="card-section">
+            <div className="sec-title"><Palette size={13} /> Non-Destructive Color Grading & LUTs</div>
+            <label className="check-row">
+              <input type="checkbox" checked={p.project.colorGrade.enabled} onChange={(e) => p.onPatchProject({ colorGrade: { ...p.project.colorGrade, enabled: e.target.checked } })} />
+              Enable Color Grading Pipeline
+            </label>
+            <div className="row-2">
+              <button onClick={() => applyColorPreset('clean')}>Manarah Clean</button>
+              <button onClick={() => applyColorPreset('warm')}>Warm Edu</button>
+              <button onClick={() => applyColorPreset('cinema')}>Cinematic</button>
+              <button onClick={() => applyColorPreset('clinical')}>Clinical</button>
+            </div>
+            {(
+              [
+                ['brightness', 'Brightness', -0.4, 0.4, 0.02],
+                ['contrast', 'Contrast', 0.6, 1.8, 0.02],
+                ['saturation', 'Saturation', 0, 2.2, 0.04],
+                ['gamma', 'Gamma', 0.6, 1.8, 0.02],
+                ['temperature', 'Temperature', -0.4, 0.4, 0.02],
+                ['tint', 'Tint', -0.4, 0.4, 0.02],
+                ['vignette', 'Vignette', 0, 1, 0.05],
+              ] as const
+            ).map(([k, lbl, lo, hi, st]) => (
+              <label key={k}>
+                {lbl} ({Number((p.project.colorGrade as any)[k]).toFixed(2)})
+                <input
+                  type="range"
+                  min={lo}
+                  max={hi}
+                  step={st}
+                  value={(p.project.colorGrade as any)[k]}
+                  onChange={(e) => p.onPatchProject({ colorGrade: { ...p.project.colorGrade, enabled: true, [k]: +e.target.value } })}
+                />
+              </label>
+            ))}
+            <div className="row-2">
+              <button disabled={p.busy} onClick={async () => { const f = await pickOne('lut'); if (f) p.onPatchProject({ colorGrade: { ...p.project.colorGrade, enabled: true, lutPath: f.path } }); }}>
+                Load .CUBE 3D LUT
+              </button>
+              <button onClick={() => applyColorPreset('reset')}>Reset Grade</button>
+            </div>
+            {p.project.colorGrade.lutPath && <small>LUT: {p.project.colorGrade.lutPath.split(/[\\/]/).pop()}</small>}
+          </div>
+        )}
+
+        {/* 6. VFX & ENHANCEMENT */}
+        {p.mode === 'vfx' && (
+          <div className="card-section">
+            <div className="sec-title">VFX & Neural Enhancement</div>
+            <div className="btn-stack">
+              <button disabled={p.busy || !clip} onClick={async () => { const out = await api.output('mp4'); if (out && clip) await p.onRunJob('vfx_pro', { source: clip.path, output: out, operation: 'vidstab', params: { shakiness: 5, smoothing: 10 } }, (r) => p.onIngestRendered(r, 'Stabilized')); }}>
+                Two-Pass VidStab Stabilization
+              </button>
+              <button disabled={p.busy || !clip} onClick={async () => { const out = await api.output('mp4'); if (out && clip) await p.onRunJob('vfx_pro', { source: clip.path, output: out, operation: 'chromakey', params: { color: '00FF00', bgColor: '0E1B2A' } }, (r) => p.onIngestRendered(r, 'ChromaKey')); }}>
+                Green Screen Chroma Key
+              </button>
+              <button disabled={p.busy || !clip} onClick={async () => { const out = await api.output('mp4'); if (out && clip) await p.onRunJob('vfx_pro', { source: clip.path, output: out, operation: 'blur_bg_mask' }, (r) => p.onIngestRendered(r, 'Spotlight Mask')); }}>
+                Focus Spotlight Blur Mask
+              </button>
+              <button disabled={p.busy || !clip} onClick={async () => { const out = await api.output('mp4'); if (out && clip) await p.onRunJob('effect', { source: clip.path, output: out, effect: 'denoise' }, (r) => p.onIngestRendered(r, 'Denoised')); }}>
+                Video Noise Removal (hqdn3d)
+              </button>
+              <button disabled={p.busy || !clip} onClick={async () => { const out = await api.output('mp4'); if (out && clip) await p.onRunJob('effect', { source: clip.path, output: out, effect: 'smooth60' }, (r) => p.onIngestRendered(r, '60fps')); }}>
+                60fps Frame Interpolation (Optical)
+              </button>
+              <hr className="sep" />
+              <small>External Neural VFX Adapters (Trusted Installed Executables)</small>
+              {(['esrgan', 'rife', 'deepfilter'] as const).map((k) => (
+                <button
+                  key={k}
+                  disabled={p.busy || !clip}
+                  onClick={async () => {
+                    const exe = await pickOne('exe');
+                    if (!exe || !clip || !confirm(`Run local ${k} binary?`)) return;
+                    const out = await api.output('mp4');
+                    if (out) await p.onRunJob('neural', { source: clip.path, executable: exe.path, output: out, kind: k }, (r) => p.onIngestRendered(r, k.toUpperCase()));
+                  }}
+                >
+                  Run {k.toUpperCase()} Neural Engine
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* 7. CHARACTER STUDIO PRO */}
+        {p.mode === 'character' && (
+          <div className="card-section">
+            <div className="sec-title"><UserCircle2 size={13} /> Character Animation Studio PRO</div>
+            <label>Character Name<input value={charProfile.name} onChange={(e) => setCharProfile({ ...charProfile, name: e.target.value })} /></label>
+            <label>Identity & Consistency<textarea rows={2} value={charProfile.identity} onChange={(e) => setCharProfile({ ...charProfile, identity: e.target.value })} /></label>
+            <label>Clothing / Style<input value={charProfile.clothing} onChange={(e) => setCharProfile({ ...charProfile, clothing: e.target.value })} /></label>
+            <div className="row-2">
+              <button disabled={p.busy} onClick={async () => { const a = await pickOne('image'); if (a) setCharProfile({ ...charProfile, reference: a.path }); }}>Reference / Neutral</button>
+              <button disabled={p.busy} onClick={async () => { const a = await pickOne('image'); if (a) setCharProfile({ ...charProfile, expression: a.path }); }}>Speaking Expression</button>
+            </div>
+            <div className="row-2">
+              <button disabled={p.busy || !charProfile.reference} onClick={() => void p.onRunJob('character_pro_save', { profile: charProfile }, () => p.onMessage('Character saved to Library PRO'))}>Save Character</button>
+              <button disabled={p.busy} onClick={() => void p.onRunJob('character_pro_list', {}, (rows) => setCharList(rows || []))}>Library ({charList.length})</button>
+            </div>
+            {charList.map((c) => (
+              <button key={c.name} className="mini-card" onClick={() => setCharProfile(c)}>
+                {c.name} (v{c.version})
+              </button>
+            ))}
+            <button disabled={p.busy} onClick={async () => { const a = await pickOne('audio'); if (a) setCharAudio(a.path); }}>Select Dialogue Audio {charAudio ? '✓' : ''}</button>
+            <button
+              className="action-primary wide"
+              disabled={p.busy || !charProfile.reference || !charProfile.expression || !charAudio}
+              onClick={async () => {
+                const out = await api.output('mp4');
+                if (!out) return;
+                await p.onRunJob('character_animate_pro', { reference: charProfile.reference, expression: charProfile.expression, audio: charAudio, output: out, preset: p.project.preset }, (r) => p.onIngestRendered(r, charProfile.name));
+              }}
+            >
+              Render 2D Layered Breathing & Talking Shot
+            </button>
+            <hr className="sep" />
+            <small>3D & Neural Character Engines (Hunyuan3D / Blender / MuseTalk / ComfyUI)</small>
+            <div className="btn-stack">
+              <button disabled={p.busy || !charProfile.reference} onClick={async () => { if (!confirm('Generate GLB mesh via local Hunyuan3D API (127.0.0.1:8081)?')) return; const out = await api.output('glb'); if (out) await p.onRunJob('mesh_generate', { reference: charProfile.reference, output: out, texture: true }, (r: any) => setMeshAsset(r.media || null)); }}>
+                Hunyuan3D: Image → GLB Mesh
+              </button>
+              <button disabled={p.busy} onClick={async () => { const glb = meshAsset || await pickOne('glb'); if (!glb) return; const out = await api.output('mp4'); if (out) await p.onRunJob('mesh_render', { source: glb.path, output: out }, (r) => p.onIngestRendered(r, 'Blender 3D')); }}>
+                Blender: Render GLB 3D Turntable
+              </button>
+              <button disabled={p.busy || !charAudio} onClick={async () => { const face = await pickOne('face'); const dir = await pickOne('folder'); const exe = await pickOne('exe'); if (!face || !dir || !exe || !confirm('Run local MuseTalk v1.5 neural lip-sync?')) return; const out = await api.output('mp4'); if (out) await p.onRunJob('muse_lipsync', { reference: face.path, audio: charAudio, folder: dir.path, executable: exe.path, output: out }, (r) => p.onIngestRendered(r, 'MuseTalk')); }}>
+                MuseTalk v1.5 Neural Lip-Sync
+              </button>
+              <label>ComfyUI Action Prompt<input value={charPrompt} onChange={(e) => setCharPrompt(e.target.value)} /></label>
+              <button disabled={p.busy || !charProfile.reference || !charPrompt} onClick={async () => { const wf = await pickOne('json'); if (!wf || !confirm('Run ComfyUI reference workflow?')) return; const out = await api.output('mp4'); if (out) await p.onRunJob('character_generate', { reference: charProfile.reference, workflow: wf.path, prompt: charPrompt, output: out }, (r) => p.onIngestRendered(r, 'ComfyUI Char')); }}>
+                ComfyUI Character Video
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* 8. CAPTIONS */}
+        {p.mode === 'captions' && (
+          <div className="card-section">
+            <div className="sec-title"><Captions size={13} /> Arabic RTL Captions & ASR</div>
+            <div className="btn-stack">
+              <button disabled={p.busy} onClick={async () => { const path = p.project.subtitles || (await pickOne('srt'))?.path; if (path) await p.onRunJob('captions_read', { path }, (rows) => setCaptionRows(rows || [])); }}>Load / Edit SRT</button>
+              <button disabled={p.busy || !total} onClick={async () => { if (!confirm('Transcribe edited timeline locally with Faster-Whisper?')) return; const out = await api.output('srt'); if (out) await p.onRunJob('captions_project', { project: p.project, output: out }, () => p.onPatchProject({ subtitles: out })); }}>Transcribe Timeline (Arabic ASR)</button>
+              <button disabled={p.busy || !clip} onClick={async () => { const srt = await pickOne('srt'); if (!srt) return; const out = await api.output('srt'); if (out) await p.onRunJob('captions_retime', { path: srt.path, ranges: p.project.clips.map((c) => [c.start, c.end]), output: out }, () => p.onPatchProject({ subtitles: out })); }}>Retime SRT to Timeline Cuts</button>
+            </div>
+            {captionRows.slice(0, 80).map((row, idx) => (
+              <div key={idx} className="mini-card">
+                <div className="row-2">
+                  <input type="number" step="0.1" value={row.start} onChange={(e) => setCaptionRows((r) => r.map((x, j) => (j === idx ? { ...x, start: +e.target.value } : x)))} />
+                  <input type="number" step="0.1" value={row.end} onChange={(e) => setCaptionRows((r) => r.map((x, j) => (j === idx ? { ...x, end: +e.target.value } : x)))} />
+                </div>
+                <textarea rows={2} value={row.text} onChange={(e) => setCaptionRows((r) => r.map((x, j) => (j === idx ? { ...x, text: e.target.value } : x)))} />
+              </div>
+            ))}
+            <div className="row-2">
+              <button onClick={() => setCaptionRows((r) => [...r, { start: 0, end: 2, text: 'نص عربي جديد' }])}>+ Add Cue</button>
+              <button className="action-primary" disabled={p.busy || !captionRows.length} onClick={async () => { const out = await api.output('srt'); if (out) await p.onRunJob('captions_save', { cues: captionRows, output: out }, () => p.onPatchProject({ subtitles: out })); }}>Save & Attach SRT</button>
+            </div>
+          </div>
+        )}
+
+        {/* 9. SHORTS & REELS STUDIO */}
+        {p.mode === 'shorts' && (
+          <div className="card-section">
+            <div className="sec-title"><Scissors size={13} /> Shorts & Reels Studio v2</div>
+            <div className="row-2">
+              <button disabled={p.busy} onClick={async () => { const a = await pickOne('video'); if (a) setShortSrc(a); }}>Long Video {shortSrc ? '✓' : ''}</button>
+              <button disabled={p.busy} onClick={async () => { const a = await pickOne('srt'); if (a) setShortSrt(a); }}>Matching SRT {shortSrt ? '✓' : ''}</button>
+            </div>
+            <div className="row-2">
+              <label>Aspect Ratio
+                <select value={shortPreset} onChange={(e) => setShortPreset(e.target.value as any)}>
+                  <option value="portrait">9:16 Reels / Shorts</option>
+                  <option value="square">1:1 Square</option>
+                  <option value="social_4_5">4:5 Feed</option>
+                </select>
+              </label>
+              <label>Reframe Focus ({shortFocus})<input type="range" min="0" max="1" step="0.05" value={shortFocus} onChange={(e) => setShortFocus(+e.target.value)} /></label>
+            </div>
+            <button className="action-primary wide" disabled={p.busy || !shortSrc || !shortSrt} onClick={() => void p.onRunJob('shorts_candidates', { source: shortSrc!.path, subtitles: shortSrt!.path }, (r) => setShortRows(r || []))}>
+              Extract Hook & Highlight Candidates
+            </button>
+            {shortRows.map((row, idx) => (
+              <div key={idx} className="mini-card">
+                <strong>{row.start}s – {row.end}s (Score {row.score})</strong>
+                <small>{row.preview}</small>
+                <button
+                  disabled={p.busy}
+                  onClick={async () => {
+                    const out = await api.output('mp4');
+                    if (!out || !shortSrc) return;
+                    await p.onRunJob('shorts_export_pro', { source: shortSrc.path, subtitles: shortSrt?.path, start: row.start, end: row.end, preset: shortPreset, focus: shortFocus, brandTitle: p.project.title || 'منارة', output: out }, (r) => p.onIngestRendered(r, `Short ${idx + 1}`));
+                  }}
+                >
+                  Export Animated Arabic Short
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* 10. RENDERING & SELF-IMPROVING QUALITY ENGINE */}
+        {p.mode === 'rendering' && (
+          <div className="card-section">
+            <div className="sec-title"><Play size={13} /> Render, Hardware Encode & Self-Improving Quality</div>
+            <label>Hardware / Software Encoder
+              <select value={encoder} onChange={(e) => setEncoder(e.target.value)}>
+                <option value="libx264">CPU libx264 (Universal)</option>
+                <option value="h264_qsv">Intel Quick Sync (h264_qsv)</option>
+                <option value="h264_nvenc">NVIDIA NVENC (h264_nvenc)</option>
+                <option value="h264_amf">AMD AMF (h264_amf)</option>
+              </select>
+            </label>
+            <label>Quality Platform Target
+              <select value={qualityPlatform} onChange={(e) => setQualityPlatform(e.target.value as any)}>
+                <option value="youtube">YouTube (-14 LUFS)</option>
+                <option value="broadcast">Broadcast (-16 LUFS)</option>
+                <option value="reels">Reels / Shorts (-14 LUFS)</option>
+                <option value="therapy">Speech Therapy (-18 LUFS)</option>
+              </select>
+            </label>
+            <div className="btn-stack">
+              <button
+                className="action-primary"
+                disabled={p.busy || !total}
+                onClick={async () => {
+                  const output = await api.output('mp4');
+                  if (!output) return;
+                  await p.onRunJob('render_v2', { project: p.project, output, encoder }, (r) => p.onIngestRendered(r, 'Final Export'));
+                }}
+              >
+                Export Universal Timeline v2 (MP4)
+              </button>
+              <button
+                className="action-accent"
+                disabled={p.busy || !total}
+                onClick={async () => {
+                  const output = await api.output('mp4');
+                  if (!output) return;
+                  await p.onRunJob('self_improve_quality', { project: p.project, output, platformPreset: qualityPlatform, maxRepairs: 1, encoder }, (r) => p.onIngestRendered(r, 'QC Verified'));
+                }}
+              >
+                Self-Improving Render → QC → Repair → VMAF Compare
+              </button>
+              <button disabled={p.busy || !total} onClick={async () => {
+                const outputs: any[] = [];
+                for (const pr of ['landscape', 'portrait', 'square']) {
+                  const o = await api.output('mp4');
+                  if (!o) return;
+                  outputs.push({ preset: pr, output: o });
+                }
+                await p.onRunJob('batch', { project: p.project, outputs });
+              }}>
+                Batch Export (16:9 + 9:16 + 1:1)
+              </button>
+              <button disabled={p.busy} onClick={() => void p.onRunJob('encoders', {})}>Probe Real Hardware Encoders (NVENC / QSV / AMF)</button>
+            </div>
+          </div>
+        )}
+
+        {/* 11. SMART ENGINE MANAGER & HARDWARE PROFILER */}
+        {p.mode === 'engines' && (
+          <>
+            <div className="card-section">
+              <div className="sec-title"><Cpu size={13} /> Hardware Profiler & Model Advisor</div>
+              <button className="action-primary wide" disabled={p.busy} onClick={() => void p.onRunJob('hardware_profile', { probeEncoders: true }, (h) => setHwProfile(h))}>
+                <RefreshCw size={12} /> Scan CPU, RAM, GPU, Disk & Encoders
+              </button>
+              {hwProfile && (
+                <div className="hw-grid">
+                  <div><strong>CPU:</strong> {hwProfile.cpu} ({hwProfile.logicalCores} threads)</div>
+                  <div><strong>RAM:</strong> {hwProfile.ramGb} GB · <strong>Free Disk:</strong> {hwProfile.freeDiskGb} GB</div>
+                  <div><strong>GPU:</strong> {hwProfile.gpus?.[0]?.name || 'Integrated'} ({hwProfile.maxVramGb} GB)</div>
+                  <div><strong>Best Encoder:</strong> {hwProfile.recommendations?.recommendedEncoder}</div>
+                  <div><strong>Speech ASR:</strong> {hwProfile.recommendations?.speechModel}</div>
+                  <div><strong>Gen Video:</strong> {hwProfile.recommendations?.generativeVideo}</div>
+                </div>
+              )}
+            </div>
+
+            <div className="card-section">
+              <div className="sec-title"><HardDrive size={13} /> Smart Engine Manager {engineMgr ? `(${engineMgr.freeDiskGb} GB free)` : ''}</div>
+              <div className="row-2">
+                <button disabled={p.busy} onClick={() => void p.onRunJob('engine_manager', {}, (m) => setEngineMgr(m))}>Refresh Inventory</button>
+                <button disabled={p.busy} onClick={() => { if (confirm('Install missing Core prerequisites via WinGet (existing tools skipped)?')) void p.onRunJob('engine_setup', { core: true }); }}>Install Missing Core</button>
+              </div>
+              <div className="row-2">
+                <button disabled={p.busy} onClick={() => { if (confirm('Install missing AI & Motion CLIs (Codex/Claude/ElevenLabs/HyperFrames/Remotion)?')) void p.onRunJob('engine_setup', { core: true, tools: true }); }}>Install AI & Motion Tools</button>
+                <button disabled={p.busy} onClick={() => { if (confirm('Install isolated Faster-Whisper Arabic speech runtime (~480 MB)?')) void p.onRunJob('speech_install', {}); }}>Install Speech ASR</button>
+              </div>
+
+              {engineMgr?.engines && (
+                <div className="engine-list">
+                  {engineMgr.engines.map((eng: any) => (
+                    <div key={eng.id} className="engine-row">
+                      <div className="eng-head">
+                        <strong>{eng.name}</strong>
+                        <span className={'eng-badge st-' + eng.status}>
+                          {eng.status === 'ready' ? <CheckCircle2 size={11} /> : <AlertTriangle size={11} />} {eng.status}
+                        </span>
+                      </div>
+                      <small>{eng.category} · ~{eng.estimatedDownloadMB} MB · {eng.license}</small>
+                      <small className="muted">{eng.note}</small>
+                      <div className="eng-actions">
+                        <button
+                          disabled={p.busy}
+                          onClick={async () => {
+                            const f = await pickOne('exe');
+                            if (!f) return;
+                            await p.onRunJob('engine_custom_path', { engineId: eng.id, path: f.path }, () => void p.onRunJob('engine_manager', {}, (m) => setEngineMgr(m)));
+                          }}
+                        >
+                          Custom Path
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <hr className="sep" />
+              <div className="sec-title">OpenMontage & WeftCut MCP Bridge</div>
+              <div className="row-2">
+                <button disabled={p.busy} onClick={async () => { const d = await pickOne('folder'); if (d) await p.onRunJob('openmontage', { folder: d.path, agent: 'codex' }); }}>OpenMontage</button>
+                <button disabled={p.busy} onClick={async () => { const e = await pickOne('exe'); if (e) await p.onRunJob('mcp_list', { executable: e.path }); }}>WeftCut MCP List</button>
+              </div>
+              <div className="row-2">
+                <input placeholder="MCP Tool Name" value={mcpName} onChange={(e) => setMcpName(e.target.value)} />
+                <input placeholder='{"arg":"val"}' value={mcpArgs} onChange={(e) => setMcpArgs(e.target.value)} />
+              </div>
+              <button disabled={p.busy || !mcpName} onClick={async () => { const e = await pickOne('exe'); if (!e) return; await p.onRunJob('mcp_call', { executable: e.path, name: mcpName, arguments: JSON.parse(mcpArgs || '{}') }); }}>Invoke MCP Tool</button>
+            </div>
+          </>
+        )}
+
+        {p.report && (
+          <details className="report-box" open={p.mode === 'rendering'}>
+            <summary>Last Structured Report / Telemetry</summary>
+            <pre dir="ltr">{JSON.stringify(p.report, null, 2)}</pre>
+          </details>
+        )}
+      </div>
+    </div>
+  );
+}

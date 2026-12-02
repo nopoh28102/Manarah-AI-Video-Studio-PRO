@@ -9,3 +9,4 @@ __pycache__/
 *.pyc
 .env
 *.sqlite
+demos/*_manarah_assets/
