@@ -107,6 +107,7 @@ export interface Clip {
   fadeOut?: number;
   transitionIn?: TransitionSpec;
   crop?: { left: number; right: number; top: number; bottom: number };
+  cameraTrack?: { sourceStart: number; sourceEnd: number; preset: string; points: {time:number;x:number;y:number}[] };
   colorGrade?: Partial<ColorGrade>;
   mask?: { enabled: boolean; shape: 'rect' | 'circle'; x: number; y: number; width: number; height: number };
   keyframes?: Keyframe[];
@@ -139,6 +140,7 @@ export interface Layer {
   bgColor?: string;
   rtl?: boolean;
   animation?: 'fade' | 'slide-up' | 'pop';
+  provenance?: { id: number; title: string; artist: string; license: string; licenseUrl: string; sourceUrl: string; credit?: string };
   chromaKey?: { enabled: boolean; color: string; similarity: number; blend: number };
   keyframes?: Keyframe[];
   engineMetadata?: EngineMetadata;

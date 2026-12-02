@@ -62,3 +62,20 @@ jobs:
           python-version: '3.12'
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
       - run: python -m unittest discover -s backend -v
+
+  manim:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg libcairo2-dev libpango1.0-dev pkg-config fonts-dejavu-core
+      - run: python -m pip install "manim>=0.19,<0.23"
+      - run: python -m unittest discover -s backend -p test_visual_integrations.py -v
+        env:
+          MANARAH_TEST_MANIM: '1'
+
+      - run: python -m unittest discover -s backend -p test_executive_director.py -v
+        env:
+          MANARAH_TEST_MANIM: '1'

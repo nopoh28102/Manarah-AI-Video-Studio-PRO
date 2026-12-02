@@ -21,6 +21,8 @@ interface WorkspacePanelsProps {
   onDeleteLayer: (index: number) => void;
   onRunJob: <T = any>(op: string, data: any, onDone?: (r: T) => void) => Promise<T | undefined>;
   onIngestRendered: (r: any, label?: string) => void;
+  onDirectorResult: (r: any) => void;
+  onIngestVisuals: (r: any, fullFrame: boolean) => void;
   onSetMotionHtml: (html: string) => void;
   onLoadProject: (p: ProjectV2, name?: string) => void;
   onMessage: (s: string) => void;
@@ -33,6 +35,56 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
   const clip = p.project.clips[p.selectedClip];
   const layer = p.project.layers[p.selectedLayer];
   const total = totalTimelineDuration(p.project.clips);
+
+  const [directorMode,setDirectorMode] = useState('raw');
+  const [directorBrief,setDirectorBrief] = useState('');
+  const [directorProvider,setDirectorProvider] = useState('local-deterministic');
+  const [directorPlan,setDirectorPlan] = useState<any>(null);
+  const [directorKey,setDirectorKey] = useState('');
+  const [directorTrim,setDirectorTrim] = useState(false);
+  const [directorSTT,setDirectorSTT] = useState(false);
+  const [directorTherapy,setDirectorTherapy] = useState(true);
+  const [directorMusic,setDirectorMusic] = useState(false);
+  const [directorSfx,setDirectorSfx] = useState(false);
+  const [directorFull,setDirectorFull] = useState(false);
+  const [directorScience,setDirectorScience] = useState(false);
+  const [directorVoice,setDirectorVoice] = useState('');
+  const [directorApproved,setDirectorApproved] = useState(false);
+  const [directorCamera,setDirectorCamera] = useState('');
+  const [directorReference,setDirectorReference] = useState('');
+  const [directorSearch,setDirectorSearch] = useState<Record<number,string>>({});
+  const [directorCandidates,setDirectorCandidates] = useState<Record<number,any>>({});
+  const [directorCreative,setDirectorCreative] = useState('');
+  const [directorCharacter,setDirectorCharacter] = useState<any>({});
+  const [directorVision,setDirectorVision] = useState('');
+  const [directorResult,setDirectorResult] = useState<any>(null);
+  const [stockProvider,setStockProvider] = useState('commons');
+  const [stockKind,setStockKind] = useState('video');
+  const [stockSearched,setStockSearched] = useState('');
+  const [stockStatus,setStockStatus] = useState<any>(null);
+  const [manimReady,setManimReady] = useState<any>(null);
+  const [manimTemplate,setManimTemplate] = useState('process-2d');
+  const [manimTitle,setManimTitle] = useState('');
+  const [manimItems,setManimItems] = useState('');
+  const [manimSeconds,setManimSeconds] = useState(5);
+  const [scienceClaim,setScienceClaim] = useState('');
+  const [scienceQuery,setScienceQuery] = useState('');
+  const [scienceProvider,setScienceProvider] = useState('local-deterministic');
+  const [batchReview,setBatchReview] = useState<any>(null);
+  const [scienceResult,setScienceResult] = useState<any>(null);
+  const [stockQuery,setStockQuery] = useState('');
+  const [stockRows,setStockRows] = useState<any[]>([]);
+  const [stockTime,setStockTime] = useState(0);
+  const [stockChecked,setStockChecked] = useState(false);
+  const [visualPlan, setVisualPlan] = useState<any[]>([]);
+  const [visualSrt, setVisualSrt] = useState('');
+  const [visualDensity, setVisualDensity] = useState(3);
+  const [visualProvider, setVisualProvider] = useState('local-deterministic');
+  const [visualFull, setVisualFull] = useState(false);
+  const [visualProjectKey, setVisualProjectKey] = useState('');
+  const projectKey = JSON.stringify([p.project.clips, p.project.preset]);
+  const visualAr = p.lang === 'ar';
+  const tr = (ar: string, en: string) => visualAr ? ar : en;
 
   // Local studio state
   const [templates, setTemplates] = useState<any[]>([]);
@@ -259,6 +311,158 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
       </div>
 
       <div className="inspector-scroll">
+        {p.mode==='ai' && <div className="card-section">
+          <div className="sec-title"><Sparkles size={15}/> {tr('المخرج التنفيذي الذكي','AI Executive Director')}</div>
+          <p>{tr('خطة واحدة قابلة للمراجعة ثم تنفيذ ورندر المشروع.','One reviewable plan, then execute and render the editable project.')}</p>
+          <select value={directorMode} disabled={p.busy} onChange={e=>{setDirectorMode(e.target.value);setDirectorPlan(null);setDirectorApproved(false);}}><option value="raw">{tr('مونتاج الفيديو الحالي','Edit current video')}</option><option value="idea">{tr('إنتاج من السيناريو أو الفكرة','Produce from script or idea')}</option></select>
+          <textarea value={directorBrief} maxLength={8000} placeholder={tr('الهدف الإخراجي أو السيناريو؛ في الوضع المحلي كل فقرة مشهد','Creative brief or script; offline mode uses one scene per paragraph')} disabled={p.busy} onChange={e=>{setDirectorBrief(e.target.value);setDirectorPlan(null);setDirectorApproved(false);}}/>
+          <select value={directorProvider} disabled={p.busy} onChange={e=>{setDirectorProvider(e.target.value);setDirectorPlan(null);setDirectorApproved(false);}}><option value="local-deterministic">{tr('محلي — قواعد ونص المستخدم','Offline rules / supplied script')}</option><option value="codex">Codex CLI</option><option value="claude">Claude CLI</option><option value="gemini">Gemini CLI</option></select>
+          {directorMode==='raw'&&<><label className="check-row"><input type="checkbox" checked={directorTrim} disabled={p.busy} onChange={e=>{setDirectorTrim(e.target.checked);setDirectorPlan(null);}}/>{tr('قص الصمت الطويل بحذر','Conservative long silence trimming')}</label><label className="check-row"><input type="checkbox" checked={directorTherapy} disabled={p.busy} onChange={e=>{setDirectorTherapy(e.target.checked);setDirectorPlan(null);}}/>{tr('حماية فترات الانتظار العلاجية','Protect therapeutic pauses')}</label><label className="check-row"><input type="checkbox" checked={directorSTT} disabled={p.busy} onChange={e=>{setDirectorSTT(e.target.checked);setDirectorPlan(null);}}/>{tr('تفريغ الصوت محلياً إذا لم توجد ترجمة','Local transcription if no captions')}</label><input value={directorVision} disabled={p.busy} placeholder={tr('نموذج رؤية Ollama محلي (اختياري)','Local Ollama vision model (optional)')} onChange={e=>{setDirectorVision(e.target.value);setDirectorPlan(null);}}/></>}
+          {directorMode==='raw'&&<div className="mini-card">
+            <button disabled={p.busy||directorTherapy} onClick={async()=>{const a=await pickOne('exe');if(a){setDirectorCamera(a.path);setDirectorPlan(null);}}}>{directorCamera||tr('اختياري: Python مزود بـ OpenCV لتتبع الوجه','Optional: choose Python with OpenCV for face reframing')}</button>
+            {directorCamera&&<button disabled={p.busy} onClick={()=>{setDirectorCamera('');setDirectorPlan(null);}}>{tr('إيقاف التتبع','Disable tracking')}</button>}
+            <small>{tr('التتبع محلي، يتوقف مع تعدد الوجوه أو في الوضع العلاجي. المعاينة الدقيقة بعد الرندر.','Local tracking; disabled for multiple faces/therapy mode. Exact preview after render.')}</small>
+            <button disabled={p.busy} onClick={async()=>{const a=await pickOne('video');if(a){setDirectorReference(a.path);setDirectorPlan(null);}}}>{directorReference||tr('اختيار فيديو مرجعي للألوان (اختياري)','Optional reference video for color style')}</button>
+            {directorReference&&<button disabled={p.busy} onClick={()=>{setDirectorReference('');setDirectorPlan(null);}}>Clear reference</button>}
+          </div>}
+          {directorProvider!=='local-deterministic'&&<small>{tr('المحرك السحابي يستقبل النص؛ لا تستخدم بيانات شخصية أو علاجية حساسة.','Cloud planning sends text; never use sensitive patient data.')}</small>}
+          <button disabled={p.busy||(directorMode==='raw'?total<2:!directorBrief.trim())} onClick={()=>{setDirectorPlan(null);setDirectorApproved(false);setDirectorResult(null);void p.onRunJob(directorMode==='raw'?'director_plan_raw':'director_plan_idea',{project:p.project,brief:directorBrief,provider:directorProvider,preset:p.project.preset,trim:directorTrim,transcribe:directorSTT,therapy:directorTherapy,vision:directorVision,executable:directorCamera||undefined,reference:directorReference||undefined,density:3},(r:any)=>{setDirectorPlan(r);setDirectorCandidates({});setDirectorSearch({});setDirectorKey(JSON.stringify(p.project));});}}>{tr('تحليل وإعداد خطة إخراج','Analyze & build production plan')}</button>
+          {directorPlan && <>
+            <small>{directorPlan.notes?.join(' · ')}</small>
+            {directorPlan.analysis&&<small>{directorPlan.analysis.editingPlan?.protectedTherapeuticSpans?.length||0} protected spans · {directorPlan.project.clips.length} clips after planning</small>}
+            {directorPlan.scenes.map((s:any,i:number)=><div className="mini-card" key={i}>
+              <label className="check-row"><input type="checkbox" checked={s.selected} disabled={p.busy} onChange={e=>{setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,selected:e.target.checked}:x)}));}}/>{i+1} · {s.start!=null?s.start.toFixed(1)+'s · ':''}{s.duration.toFixed(1)}s</label>
+              <input value={s.title} maxLength={80} disabled={p.busy} onChange={e=>{setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,title:e.target.value}:x)}));}}/>
+              <select value={s.route} disabled={p.busy} onChange={e=>{setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,route:e.target.value}:x)}));}}><option value="auto">Auto router</option><option value="motion">HyperFrames</option><option value="manim-2d">Manim 2D</option><option value="manim-network">Manim 3D network</option><option value="manim-orbit">Manim 3D orbit</option><option value="opus-title">Opus title</option><option value="local-media">Local B-roll</option><option value="stock">Selected stock result</option><option value="remotion">Trusted Remotion project</option><option value="blender">Blender scene</option><option value="mesh-3d">GLB mesh turntable</option><option value="comfy">Trusted ComfyUI workflow</option>{directorMode==='idea'&&<><option value="character-2d">Consistent 2D character</option><option value="musetalk">MuseTalk lip sync</option></>}</select>
+              <textarea value={(s.items||[]).join('\n')} disabled={p.busy} placeholder={tr('النقاط البصرية','Visual points')} onChange={e=>{setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,items:e.target.value.split('\n').slice(0,3)}:x)}));}}/>
+              {directorMode==='idea'&&<textarea value={s.narration||''} maxLength={600} disabled={p.busy} placeholder={tr('نص التعليق الصوتي','Narration')} onChange={e=>{setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,narration:e.target.value}:x)}));}}/>}
+              {['remotion','blender','mesh-3d','comfy','character-2d','musetalk'].includes(s.route)&&<small>{tr('محرك خارجي؛ اختر ملفات موثوقة ومصرحاً باستخدامها.','External engine: select trusted, authorized assets/workflows.')}</small>}
+              {s.route==='remotion'&&<><button disabled={p.busy} onClick={async()=>{const a=await pickOne('folder');if(a){setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,folder:a.path}:x)}));}}}>{s.folder||'Choose Remotion project'}</button>{['entry','composition'].map(k=><input key={k} value={s[k]||''} disabled={p.busy} placeholder={k} onChange={e=>{setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,[k]:e.target.value}:x)}));}}/>)}</>}
+              {['blender','mesh-3d','comfy','character-2d','musetalk'].includes(s.route)&&<button disabled={p.busy} onClick={async()=>{
+                const k=s.route==='comfy'?'workflow':s.route==='character-2d'||s.route==='musetalk'?'audio':'source';
+                const a=await pickOne(s.route==='comfy'?'json':s.route==='blender'?'blend':s.route==='mesh-3d'?'glb':'audio');
+                if(a){setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,[k]:a.path}:x)}));}
+              }}>{s.workflow||s.source||s.audio||tr('اختر الملف أو صوت الحوار','Choose file or dialogue audio')}</button>}
+              {s.route==='local-media'&&<button disabled={p.busy} onClick={async()=>{const a=await pickOne('overlay');if(a){setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,path:a.path}:x)}));}}}>{s.path||tr('اختر ملفاً','Choose media')}</button>}
+              {s.route==='stock'&&<div className="mini-card">
+                <input value={directorSearch[i]??s.title} disabled={p.busy} onChange={e=>setDirectorSearch(v=>({...v,[i]:e.target.value}))} placeholder="Public stock search terms"/>
+                <small>{tr('المصدر والنوع من إعدادات مكتبة المشاهد أدناه. البحث يرسل العبارة فقط.','Source/type from stock library settings below; only query is sent.')}</small>
+                <button disabled={p.busy} onClick={()=>void p.onRunJob('director_stock_candidates',{provider:stockProvider,kind:stockKind,query:(directorSearch[i]??s.title).slice(0,100)},(r:any)=>setDirectorCandidates(v=>({...v,[i]:r})))}>{tr('البحث عن لقطات مناسبة لهذا المشهد','Find B-roll for this scene')}</button>
+                {directorCandidates[i]?.items?.map((row:any)=><div key={row.id}><small>{row.title} · {row.license} · {row.metadataRank}</small><input readOnly value={row.sourceUrl}/><button disabled={p.busy} onClick={()=>{const res=directorCandidates[i];setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,stock:{id:row.id,provider:res.provider,kind:res.kind,query:res.query}}:x)}));}}>{tr('اختيار','Select')}</button></div>)}
+                {s.stock&&<small>Selected: {s.stock.provider} / {s.stock.id}</small>}
+              </div>}
+              {s.route==='stock'&&<><small>{tr('ابحث في مكتبة المشاهد أسفل اللوحة ثم اختر نتيجة.','Search the stock library below, then select a result.')}</small><select value={s.stock?String(s.stock.id):''} disabled={p.busy} onChange={e=>{const row=stockRows.find(x=>String(x.id)===e.target.value);setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,stock:row?{id:row.id,provider:stockProvider,kind:stockKind,query:stockSearched}:undefined}:x)}));}}><option value="">Select licensed asset</option>{stockRows.map(x=><option key={x.id} value={x.id}>{x.title} · {x.license}</option>)}</select></>}
+              {directorScience&&<input value={s.evidenceQuery||''} placeholder="Scientific search terms (English)" disabled={p.busy} onChange={e=>{setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,evidenceQuery:e.target.value}:x)}));}}/>}
+            </div>)}
+            {directorPlan.scenes.some((s:any)=>s.selected&&['character-2d','musetalk'].includes(s.route))&&<div className="mini-card">
+              <strong>{tr('هوية شخصية موحدة لجميع المشاهد','Shared character identity across scenes')}</strong>
+              {[{key:'reference',kind:'face'},{key:'expression',kind:'image'},{key:'folder',kind:'folder'},{key:'executable',kind:'exe'}].map(x=><button key={x.key} disabled={p.busy} onClick={async()=>{const a=await pickOne(x.kind);if(a){setDirectorCharacter((v:any)=>({...v,[x.key]:a.path}));setDirectorApproved(false);}}}>{directorCharacter[x.key]||x.key}</button>)}
+              <small>2D: aligned reference/expression images. MuseTalk: reference + installed checkout + Python executable.</small>
+            </div>}
+            <label>{tr('نموذج رؤية محلي للمراجعة الفنية ومقارنة البدائل (اختياري)','Optional local vision model for artistic comparison/repair')}<input value={directorCreative} disabled={p.busy} placeholder="Local Ollama vision model" onChange={e=>{setDirectorCreative(e.target.value);setDirectorApproved(false);}}/></label>
+            {directorMode==='idea'&&<input value={directorVoice} disabled={p.busy} placeholder={tr('ElevenLabs Voice ID (اختياري؛ يستهلك الرصيد)','ElevenLabs voice ID (optional; consumes credits)')} onChange={e=>{setDirectorVoice(e.target.value);setDirectorApproved(false);}}/>}
+            {[{label:tr('موسيقى هادئة','Quiet music bed'),v:directorMusic,set:setDirectorMusic},{label:tr('مؤثرات صوتية متزامنة','Timed SFX'),v:directorSfx,set:setDirectorSfx},{label:tr('شروحات ملء الشاشة','Full-frame inserts'),v:directorFull,set:setDirectorFull},{label:tr('مراجعة أدلة علمية (بحث خارجي)','Scientific evidence review (online)'),v:directorScience,set:setDirectorScience}].map(x=><label className="check-row" key={x.label}><input type="checkbox" checked={x.v} disabled={p.busy} onChange={e=>{x.set(e.target.checked);setDirectorApproved(false);}}/>{x.label}</label>)}
+            <label className="check-row"><input type="checkbox" checked={directorApproved} disabled={p.busy} onChange={e=>setDirectorApproved(e.target.checked)}/>{tr('راجعت الخطة والمصادر والتراخيص وأوافق على المعالجة والخدمات المختارة','I reviewed the plan, sources, licenses and selected processing/services')}</label>
+            <button disabled={p.busy||!directorApproved||directorKey!==JSON.stringify(p.project)||directorPlan.scenes.some((s:any)=>s.selected&&((s.route==='stock'&&!s.stock)||(s.route==='local-media'&&!s.path)||(s.route==='remotion'&&(!s.folder||!s.entry||!s.composition))||(['blender','mesh-3d'].includes(s.route)&&!s.source)||(s.route==='comfy'&&!s.workflow)||(['character-2d','musetalk'].includes(s.route)&&(!directorCharacter.reference||(!directorVoice&&!s.audio)))))} onClick={async()=>{const output=await api.output('mp4');if(!output)return;await p.onRunJob('director_execute',{plan:directorPlan,output,voice:directorVoice,music:directorMusic,sfx:directorSfx,fullFrame:directorFull,science:directorScience,scienceProvider:directorProvider,encoder:'libx264',creativeModel:directorCreative,character:directorCharacter},(r:any)=>{setDirectorResult(r);p.onDirectorResult(r);setDirectorPlan(null);setDirectorApproved(false);});}}>{tr('تنفيذ الخطة ورندر المشروع','Execute plan & render project')}</button>
+          </>}
+          {directorResult&&<><small>{tr('النتيجة تتطلب المراجعة الفنية','Final artistic review required')}</small>{directorResult.directorLog?.map((x:any,i:number)=><details key={i}><summary>{x.stage} {x.renderer||x.status||''}</summary><pre style={{whiteSpace:'pre-wrap'}}>{JSON.stringify(x,null,2)}</pre></details>)}</>}
+        </div>}
+        {(p.mode === 'motion' || p.mode === 'ai') && (
+          <div className="card-section">
+            <div className="sec-title">{tr('مكتبة المشاهد العلمية والواقعية','Visual Stock Library — project assets')}</div>
+            <p>{tr('البحث يرسل كلمات البحث فقط إلى المزود المحدد. افحص المصدر والترخيص قبل الإدراج.','Search sends only your query to the selected provider. Review source and license before importing.')}</p>
+            <label>{tr('المصدر','Source')}<select value={stockProvider} disabled={p.busy} onChange={e=>{setStockProvider(e.target.value);setStockRows([]);setStockChecked(false);}}>
+              <option value="commons">Wikimedia Commons</option><option value="pexels">Pexels</option><option value="pixabay">Pixabay</option>
+            </select></label>
+            {stockProvider!=='commons' && <><label>{tr('النوع','Type')}<select value={stockKind} disabled={p.busy} onChange={e=>{setStockKind(e.target.value);setStockRows([]);setStockChecked(false);}}><option value="video">{tr('فيديو','Video')}</option><option value="image">{tr('صورة','Image')}</option></select></label>
+              <button disabled={p.busy} onClick={()=>void p.onRunJob('commercial_stock_status',{},setStockStatus)}>{tr('فحص المفاتيح المحلية','Check local API keys')}</button>
+              {stockStatus && <small>Pixabay: {stockStatus.pixabay?'configured':'missing'} · Pexels: {stockStatus.pexels?'configured':'missing'}</small>}
+            </>}
+            <input value={stockQuery} placeholder={tr('مثال: brain anatomy','e.g. brain anatomy')} onChange={e=>setStockQuery(e.target.value)}/>
+            <button disabled={p.busy || stockQuery.trim().length<2} onClick={()=>{setStockRows([]);setStockChecked(false);setStockSearched(stockQuery);void p.onRunJob(stockProvider==='commons'?'visual_stock_search':'commercial_stock_search',{query:stockQuery,provider:stockProvider,kind:stockKind},(r:any)=>{setStockRows(r.items||[]);p.onMessage((r.items||[]).length+' source results');});}}>{tr('بحث','Search')}</button>
+            <label>{tr('موضع الإدراج بالثواني','Insert time (seconds)')}<input type="number" min={0} max={Math.max(0,total-.3)} step={.1} value={stockTime} onChange={e=>setStockTime(Math.max(0,Math.min(total-.3,+e.target.value||0)))}/></label>
+            {stockRows.length>0 && <label><input type="checkbox" checked={stockChecked} onChange={e=>setStockChecked(e.target.checked)}/>{tr('أتعهد بمراجعة الترخيص ونسب العمل لصاحبه في الفيديو النهائي','I will review license and provide attribution in the final video')}</label>}
+            {stockRows.map(s=><div className="card-section" key={s.id}>
+              <strong>{s.title}</strong><small>{s.mime} · {s.size? (s.size/1048576).toFixed(1)+' MB':'size unknown'} · {s.license}</small>
+              <small>{s.artist}</small><input readOnly value={s.sourceUrl} aria-label="Source URL"/>
+              <button disabled={p.busy||!stockChecked||total<=stockTime+.2} onClick={()=>void p.onRunJob(stockProvider==='commons'?'visual_stock_import':'commercial_stock_import',{pageId:s.id,start:stockTime,total,provider:stockProvider,kind:stockKind,query:stockSearched},(r:any)=>{p.onIngestVisuals(r,false);setStockChecked(false);})}>{tr('تحميل وإضافة إلى الفيديو','Download and insert')}</button>
+            </div>)}
+          </div>
+        )}
+        {(p.mode === 'motion' || p.mode === 'ai') && (
+          <div className="card-section">
+            <div className="sec-title"><Sparkles size={13} /> {tr('الشروحات البصرية الذكية','Auto Visual Explainer')}</div>
+            <p>{tr('حوّل الكلام إلى مشاهد داعمة متزامنة. راجع الدقة العلمية قبل الإدراج.','Turn narration into timed visual inserts. Review factual accuracy before insertion.')}</p>
+            <button disabled={p.busy} onClick={async () => {
+              const picked = await api.pick('srt');
+              if (picked?.[0]) { setVisualSrt(picked[0].path); setVisualPlan([]); }
+            }}>{tr('استيراد SRT متزامن','Import timeline-aligned SRT')}</button>
+            <small>{visualSrt || p.project.subtitles || tr('بدون SRT: تفريغ صوت المشروع محلياً','No SRT: transcribe project locally')}</small>
+            {visualSrt && <button disabled={p.busy} onClick={() => {setVisualSrt('');setVisualPlan([]);}}>{tr('إزالة SRT','Clear SRT')}</button>}
+            <label>{tr('المشاهد لكل دقيقة','Scenes per minute')}<input type="number" min={1} max={8} value={visualDensity} onChange={e=>setVisualDensity(Math.max(1,Math.min(8,Math.round(+e.target.value)||1)))}/></label>
+            <label>{tr('محرك التخطيط','Planning engine')}
+              <select value={visualProvider} onChange={e=>{setVisualProvider(e.target.value);setVisualPlan([]);}}>
+                <option value="local-deterministic">{tr('محلي — قواعد مفاهيمية','Offline — concept rules')}</option>
+                <option value="codex">Codex CLI</option><option value="claude">Claude CLI</option><option value="gemini">Gemini CLI</option>
+              </select>
+            </label>
+            {visualProvider !== 'local-deterministic' && <p>{tr('اختيار التخطيط يرسل مقتطفات النص إلى المحرك المحدد. لا تستخدمه مع بيانات مرضى أو أطفال حساسة.','Planning sends transcript excerpts to the selected provider. Do not use with sensitive patient or child data.')}</p>}
+            <button disabled={p.busy || total < 2} onClick={async()=>{
+              setVisualPlan([]);
+              await p.onRunJob('visual_plan',{project:p.project,subtitles:visualSrt||p.project.subtitles||undefined,density:visualDensity,provider:visualProvider},(r:any)=>{
+                setBatchReview(null);setVisualPlan((r.scenes||[]).map((s:any)=>({...s,selected:true})));setVisualProjectKey(projectKey);
+                p.onMessage(tr('تم إعداد المشاهد للمراجعة','Visual plan ready for review'));
+              });
+            }}>{tr('تحليل وتخطيط الشروحات','Analyze & plan visuals')}</button>
+            {visualPlan.length > 0 && <>
+              <p>{tr('مراجعة جماعية: حدد 1–6 مشاهد عامة، واضبط كلمات البحث لكل مشهد. لا ترسل معلومات شخصية.','Batch review: select 1–6 public scenes and set search terms for each. Never send personal data.')}</p>
+              <label>{tr('محرك مراجعة الأدلة','Evidence review engine')}<select value={scienceProvider} onChange={e=>{setScienceProvider(e.target.value);setBatchReview(null);}}><option value="local-deterministic">{tr('الأدلة فقط','Evidence only')}</option><option value="codex">Codex CLI</option><option value="claude">Claude CLI</option><option value="gemini">Gemini CLI</option></select></label>
+              <button disabled={p.busy||visualPlan.filter(s=>s.selected).length<1||visualPlan.filter(s=>s.selected).length>6} onClick={()=>{
+                const jobs=visualPlan.filter(s=>s.selected).map(s=>({claim:[s.title,...s.items].join(' — '),query:s.evidenceQuery||s.title}));
+                setBatchReview(null);void p.onRunJob('scientific_review_batch',{scenes:jobs,provider:scienceProvider},(r:any)=>setBatchReview(r));
+              }}>{tr('مراجعة الشروحات المختارة بالأدلة','Review selected explainers against evidence')}</button>
+              {batchReview && <div>{batchReview.reviews.map((r:any,i:number)=><div key={i}><strong>{r.claim}</strong><small>{r.status} · {r.notes}</small>{r.sources.map((s:any)=><div key={s.id}><small>{s.title} · PMID {s.id}</small><input readOnly value={s.url}/></div>)}</div>)}<small>{tr('كل النتائج تتطلب مراجعة بشرية','All results require human review')}</small></div>}
+              {visualPlan.map((s,i)=><div className="card-section" key={i}>
+                <label><input type="checkbox" checked={s.selected} disabled={p.busy} onChange={e=>setVisualPlan(v=>v.map((x,j)=>j===i?{...x,selected:e.target.checked}:x))}/>{s.start.toFixed(1)}s · {s.duration.toFixed(1)}s · {s.templateId}</label>
+                <small>{s.excerpt}</small>
+                <input aria-label="Evidence search terms" placeholder={tr('كلمات بحث علمية إنجليزية','English evidence search terms')} value={s.evidenceQuery||''} disabled={p.busy} onChange={e=>{setBatchReview(null);setVisualPlan(v=>v.map((x,j)=>j===i?{...x,evidenceQuery:e.target.value}:x));}}/>
+                <button disabled={p.busy} onClick={()=>{setScienceClaim([s.title,...s.items].join(' — '));setScienceResult(null);}}>{tr('إرسال الادعاء للمراجعة العلمية','Review this claim')}</button>
+                <input aria-label="Visual title" value={s.title} maxLength={80} disabled={p.busy} onChange={e=>{setBatchReview(null);setVisualPlan(v=>v.map((x,j)=>j===i?{...x,title:e.target.value}:x));}}/>
+                <textarea aria-label="Visual items" value={s.items.join('\n')} disabled={p.busy} onChange={e=>{setBatchReview(null);setVisualPlan(v=>v.map((x,j)=>j===i?{...x,items:e.target.value.split('\n').slice(0,3)}:x));}}/>
+              </div>)}
+              <label><input type="checkbox" checked={visualFull} onChange={e=>setVisualFull(e.target.checked)}/>{tr('شروحات بملء الشاشة','Full-frame cutaways')}</label>
+              <button disabled={p.busy || visualProjectKey!==projectKey || !visualPlan.some(s=>s.selected)} onClick={()=>void p.onRunJob('visual_render',{scenes:visualPlan.filter(s=>s.selected),total,preset:p.project.preset},(r:any)=>{
+                p.onIngestVisuals(r,visualFull);setVisualPlan([]);
+              })}>{tr('رندر وإدراج المشاهد المختارة','Render & insert selected visuals')}</button>
+              {visualProjectKey!==projectKey && <small>{tr('تغير المشروع؛ أعد التحليل','Timeline changed; re-plan before insertion')}</small>}
+            </>}
+          </div>
+        )}
+        {(p.mode==='motion'||p.mode==='ai') && <>
+          <div className="card-section">
+            <div className="sec-title">{tr('Manim — الشروحات ثنائية وثلاثية الأبعاد','Manim — 2D & 3D explainers')}</div>
+            <button disabled={p.busy} onClick={()=>void p.onRunJob('manim_status',{},setManimReady)}>{tr('فحص المحرك','Detect engine')}</button>
+            {manimReady && <small>{manimReady.installed?tr('مثبت','Installed'):tr('غير مثبت؛ ثبّت Manim Community وأضفه إلى PATH','Missing: install Manim Community and add to PATH')}</small>}
+            <label>{tr('القالب','Template')}<select value={manimTemplate} onChange={e=>setManimTemplate(e.target.value)}>
+              <option value="process-2d">{tr('خطوات ثنائية الأبعاد','2D process')}</option><option value="orbit-3d">{tr('مدار ثلاثي الأبعاد','3D orbit')}</option><option value="network-3d">{tr('شبكة ثلاثية الأبعاد','3D network')}</option><option value="geometry-3d">{tr('مجسمات هندسية','3D geometry')}</option>
+            </select></label>
+            <input value={manimTitle} maxLength={80} placeholder={tr('عنوان المشهد','Scene title')} onChange={e=>setManimTitle(e.target.value)}/>
+            {manimTemplate==='process-2d'&&<textarea value={manimItems} placeholder={tr('كل خطوة في سطر','One step per line')} onChange={e=>setManimItems(e.target.value)}/>}
+            <label>{tr('المدة (ثوانٍ)','Duration (seconds)')}<input type="number" min={3} max={12} value={manimSeconds} onChange={e=>setManimSeconds(Math.max(3,Math.min(12,+e.target.value||3)))}/></label>
+            <small>{tr('المجسمات مفاهيمية وليست نماذج تشريحية دقيقة. تستخدم موضع الإدراج أعلاه.','3D is conceptual, not anatomical. Uses insert time above.')}</small>
+            <button disabled={p.busy||!manimTitle.trim()||stockTime+manimSeconds>total} onClick={()=>void p.onRunJob('manim_render',{template:manimTemplate,title:manimTitle,items:manimItems.split('\n').filter(Boolean).slice(0,4),start:stockTime,total,seconds:manimSeconds,preset:p.project.preset},(r:any)=>p.onIngestVisuals(r,visualFull))}>{tr('رندر وإدراج','Render & insert')}</button>
+          </div>
+          <div className="card-section">
+            <div className="sec-title">{tr('مراجعة الأدلة العلمية','Scientific evidence review')}</div>
+            <p>{tr('أدخل ادعاءً عاماً وكلمات بحث إنجليزية دون بيانات المرضى أو الأطفال. النتائج ليست اعتماداً علمياً نهائياً.','Enter a public claim and English search terms, without patient/child identifiers. Results are not scientific approval.')}</p>
+            <textarea value={scienceClaim} maxLength={600} placeholder={tr('الادعاء المطلوب مراجعته','Claim to review')} onChange={e=>{setScienceClaim(e.target.value);setScienceResult(null);}}/>
+            <input value={scienceQuery} maxLength={200} placeholder="e.g. ADHD working memory systematic review" onChange={e=>{setScienceQuery(e.target.value);setScienceResult(null);}}/>
+            <select value={scienceProvider} onChange={e=>{setScienceProvider(e.target.value);setScienceResult(null);}}><option value="local-deterministic">{tr('استرجاع الأدلة فقط','Evidence retrieval only')}</option><option value="codex">Codex CLI</option><option value="claude">Claude CLI</option><option value="gemini">Gemini CLI</option></select>
+            <small>{tr('المحرك الخارجي يستقبل الادعاء والملخصات عند اختياره.','A selected external CLI receives the claim and abstracts.')}</small>
+            <button disabled={p.busy||!scienceClaim.trim()||scienceQuery.trim().length<3} onClick={()=>{setScienceResult(null);void p.onRunJob('scientific_review',{claim:scienceClaim,query:scienceQuery,provider:scienceProvider},setScienceResult);}}>{tr('ابحث وراجع الأدلة','Retrieve & review evidence')}</button>
+            {scienceResult && <><strong>{scienceResult.status}</strong><p>{scienceResult.notes}</p><small>{tr('المراجعة البشرية مطلوبة دائماً','Human review always required')}</small>{scienceResult.sources.map((s:any)=><div key={s.id}><strong>{s.title}</strong><small>{s.year} · PMID {s.id} {scienceResult.citedIds?.includes(s.id)?' · AI cited':''}</small><input readOnly value={s.url}/><details><summary>{tr('الملخص','Abstract')}</summary><p>{s.abstract}</p></details></div>)}</>}
+          </div>
+        </>}
         {/* 1. EDITING WORKSPACE */}
         {p.mode === 'editing' && (
           <>
@@ -298,6 +502,7 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
             {clip && (
               <div className="card-section">
                 <div className="sec-title">Selected Clip #{p.selectedClip + 1}</div>
+                {clip.cameraTrack&&<button disabled={p.busy} onClick={()=>p.onUpdateClip(p.selectedClip,{cameraTrack:undefined})}>{tr('إلغاء التتبع الذكي لهذا المقطع','Remove smart camera track')}</button>}
                 <div className="row-2">
                   <label>In (s)<input type="number" step="0.1" min="0" value={clip.start} onChange={(e) => p.onUpdateClip(p.selectedClip, { start: +e.target.value })} /></label>
                   <label>Out (s)<input type="number" step="0.1" min="0.15" value={clip.end} onChange={(e) => p.onUpdateClip(p.selectedClip, { end: +e.target.value })} /></label>
@@ -461,9 +666,11 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
                       try { bp = JSON.parse(blueprintJson); } catch { p.onMessage('Invalid blueprint JSON'); return; }
                       const output = await api.output('mp4');
                       if (!output) return;
-                      await p.onRunJob('one_prompt_produce', { blueprint: bp, output, preset: p.project.preset }, (res: any) => {
-                        p.onIngestRendered(res, bp.title || 'One-Prompt Video');
-                        p.onMessage(`One-Prompt Video rendered (${res.scenes?.length} editable HyperFrames scenes)`);
+                      const plan = await p.onRunJob<any>('director_blueprint', { blueprint: bp, preset: p.project.preset });
+                      if (!plan) return;
+                      await p.onRunJob('director_execute', { plan, output, encoder:'libx264' }, (res: any) => {
+                        p.onDirectorResult(res);
+                        p.onMessage('One-Prompt Video rendered through Executive Director with editable timeline');
                       });
                     }}
                   >

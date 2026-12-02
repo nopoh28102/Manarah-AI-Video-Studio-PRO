@@ -62,7 +62,31 @@ def db():
     connection.execute('CREATE TABLE IF NOT EXISTS projects (name TEXT PRIMARY KEY, data TEXT NOT NULL, updated REAL NOT NULL)')
     return connection
 
+from director_stock import candidates as director_stock_candidates
+from executive_director import plan_raw as director_raw, plan_idea as director_idea, plan_blueprint as director_blueprint, execute as director_execute
+from stock_providers import status as commercial_stock_status, search as commercial_stock_search, import_asset as commercial_stock_import
+from manim_explainer import status as manim_status, render as manim_render
+from scientific_review import review as scientific_review, review_batch as scientific_review_batch
+from visual_stock import search as stock_search, download as stock_download
+from visual_explainer import plan_project as visual_plan, render_scenes as visual_render
+
 def execute(op,d):
+    if op=='director_stock_candidates':return director_stock_candidates(d['provider'],d['kind'],d['query'])
+    if op=='director_plan_raw':return director_raw(d['project'],d.get('brief',''),d.get('provider','local-deterministic'),d.get('density',3),bool(d.get('trim')),bool(d.get('transcribe')),bool(d.get('therapy',True)),d.get('vision',''),progress,d.get('executable',''),d.get('reference',''))
+    if op=='director_plan_idea':return director_idea(d['brief'],d.get('preset','landscape'),d.get('provider','local-deterministic'),progress)
+    if op=='director_blueprint':return director_blueprint(d['blueprint'],d.get('preset','landscape'))
+    if op=='director_execute':return director_execute(d['plan'],d['output'],d.get('voice',''),bool(d.get('music')),bool(d.get('sfx')),bool(d.get('fullFrame')),d.get('encoder','libx264'),bool(d.get('science')),d.get('scienceProvider','local-deterministic'),progress,d.get('creativeModel',''),d.get('character'))
+    if op=='commercial_stock_status':return commercial_stock_status()
+    if op=='commercial_stock_search':return commercial_stock_search(d['provider'],d['kind'],d['query'])
+    if op=='commercial_stock_import':return commercial_stock_import(d['provider'],d['kind'],d['query'],d['pageId'],d['start'],d['total'],progress)
+    if op=='manim_status':return manim_status()
+    if op=='manim_render':return manim_render(d['template'],d['title'],d.get('items',[]),d['start'],d['total'],d['seconds'],d['preset'],progress)
+    if op=='scientific_review_batch':return scientific_review_batch(d['scenes'],d.get('provider','local-deterministic'),progress)
+    if op=='scientific_review':return scientific_review(d['claim'],d['query'],d.get('provider','local-deterministic'))
+    if op=='visual_stock_search':return stock_search(d['query'])
+    if op=='visual_stock_import':return stock_download(d['pageId'],d['start'],d['total'],d.get('preset','landscape'),progress)
+    if op=='visual_plan':return visual_plan(d['project'],d.get('subtitles'),d.get('density',3),d.get('provider','local-deterministic'),progress)
+    if op=='visual_render':return visual_render(d['scenes'],d['total'],d.get('preset','landscape'),progress)
     if op=='probe':
         x=probe(d['path']);return {'duration':duration(x),'streams':x['streams']}
     # Universal Timeline Bridge v2 & OTIO

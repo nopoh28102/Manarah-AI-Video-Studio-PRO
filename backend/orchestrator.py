@@ -146,7 +146,7 @@ def invoke_provider(provider, prompt, model='', timeout=240, retries=1, local_on
                 raw = res['message']['content']
             elif provider == 'codex':
                 args = [tool('codex'), 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '-']
-                env = {k: v for k, v in os.environ.items() if k != 'ELEVENLABS_API_KEY'}
+                env = {k: v for k, v in os.environ.items() if k not in ('ELEVENLABS_API_KEY','PEXELS_API_KEY','PIXABAY_API_KEY')}
                 with tempfile.TemporaryDirectory(prefix='codex-run-') as tmp:
                     p = subprocess.run(args, input=prompt, cwd=tmp, env=env, capture_output=True, encoding='utf-8', errors='replace', timeout=timeout)
                 if p.returncode:
@@ -227,9 +227,9 @@ def _deterministic_blueprint(brief, duration_target=18.0, preset='landscape'):
                 'title': 'المحور الثاني: التطبيق العملي',
                 'subtitle': 'مؤشرات قابلة للقياس والمتابعة المستمرة',
                 'badge': 'الخطوة 2',
-                'templateId': 'animated-statistics',
-                'items': ['الانتباه والتفاعل: 85%', 'الاستجابة اليومية: 78%', 'الاستمرارية المنزلية: 92%'],
-                'narration': 'مع المتابعة المنتظمة في البيت والجلسات، نلاحظ تحسناً ملموساً في التفاعل.',
+                'templateId': 'infographic-steps',
+                'items': ['الملاحظة', 'توثيق الاستجابة', 'المراجعة والمتابعة'],
+                'narration': 'وثّق الملاحظات والاستجابات لمراجعتها وتحديد الخطوة التالية.',
                 'seconds': scene_dur,
                 'transition': 'slideleft',
             },

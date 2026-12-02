@@ -463,7 +463,11 @@ def render_v2(project, output, encoder='libx264', progress=lambda s: None):
                 ch = max(0.1, 1.0 - ct - cb)
                 vf.append(f'crop=iw*{cw:.4f}:ih*{ch:.4f}:iw*{cl:.4f}:ih*{ct:.4f}')
 
-            if fit == 'cover':
+            from director_camera import crop_filter
+            camera = crop_filter(c,p['preset'],w,h)
+            if camera:
+                vf.extend(camera)
+            elif fit == 'cover':
                 vf.append(f'scale={w}:{h}:force_original_aspect_ratio=increase:force_divisible_by=2,crop={w}:{h}:(iw-ow)*{focus:.4f}:(ih-oh)/2,setsar=1')
             else:
                 vf.append(f'scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1')
