@@ -7,6 +7,7 @@ from providers import eleven_voice,transcribe
 from production import inventory,process_clip,inspect_media,render_motion_project,render_blender,comfy_generate,launch_openmontage,launch_weftcut
 from intelligence import analyze,local_plan,collaborative_plan,reference_profile,render_review
 from mcp_bridge import catalog,tool_call
+from manarah_projects import save_version,list_versions,get_version,write_manifest,read_manifest
 from manarah_shorts import candidates,export_short
 from manarah_stt import status as speech_status,install_speech
 from manarah_mastering import measure_audio,mastering,encoder_inventory,transcode_hardware
@@ -39,6 +40,8 @@ def execute(op,d):
     if op=='speech_install':return install_speech(progress)
     if op=='shorts_candidates':return candidates(d['source'],d['subtitles'],d.get('minimum',15),d.get('maximum',45),d.get('limit',5))
     if op=='shorts_export':return export_short(d['source'],d['subtitles'],d['start'],d['end'],d['output'],d.get('fit','cover'),d.get('focus',.5),progress)
+    if op=='project_manifest_write':return write_manifest(d['project'],d['name'],d['output'])
+    if op=='project_manifest_read':return read_manifest(d['path'])
     if op=='inventory': return extended_inventory()
     if op=='install': return install(d['kind'])
     if op=='eleven_login': return eleven_login()
@@ -84,7 +87,9 @@ def execute(op,d):
             if op=='project_save':
                 name=str(d['name']).strip()[:120]
                 if not name: raise ValueError('Project name required')
-                conn.execute('INSERT INTO projects VALUES(?,?,?) ON CONFLICT(name) DO UPDATE SET data=excluded.data,updated=excluded.updated',(name,json.dumps(d['project'],ensure_ascii=False),time.time()));return {'name':name}
+                return save_version(conn,name,d['project'])
+            if op=='project_versions':return list_versions(conn,d['name'])
+            if op=='project_version_load':return get_version(conn,d['name'],d['version'])
             if op=='project_list':return [{'name':n,'updated':t} for n,t in conn.execute('SELECT name,updated FROM projects ORDER BY updated DESC')]
             if op=='project_load':
                 row=conn.execute('SELECT data FROM projects WHERE name=?',(d['name'],)).fetchone()
