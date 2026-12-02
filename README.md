@@ -1,0 +1,25 @@
+# Manarah AI Video Studio PRO — v0.1.0 (functional preview)
+
+Local-first desktop video editor. This is a working first version, not the complete PRO vision.
+
+## Windows
+Install Python 3.12 with Tkinter and FFmpeg (full build with libass and libx264):
+```powershell
+winget install Python.Python.3.12
+winget install Gyan.FFmpeg
+```
+Reopen PowerShell, clone/download this repository, then run `py -3.12 studio.py` or double-click Start.cmd. Check tools in the app. Use Add clips, Trim, reorder, select title/format and Render MP4. The source clips are not overwritten.
+
+## Optional integrations
+- Existing authenticated Codex and Claude CLI: use their respective editing-plan buttons; no credentials extracted. Only clip timing/audio presence and the user's brief are sent, not video bytes. AI suggestions require review. No automatic agent collaboration or semantic vision yet. Provider authentication and CLI versions must be tested locally.
+- Local Arabic transcription: `py -3.12 -m pip install faster-whisper`. First use downloads the small model. Source SRT timing must be realigned after cuts.
+- ElevenLabs direct TTS: set ELEVENLABS_API_KEY privately in your shell, then run the app from that shell and choose ElevenLabs voice. Requires a valid voice ID, API credits and approval in the UI. This is not OAuth.
+- MP4 export: 1080p landscape/portrait/square or 640x360 draft, hard cuts, fade-in/out title, SRT burn-in, fixed color enhancement, audio cleanup, optional music bed and loudness normalization.
+
+## Verify
+`python -m unittest -v` generates actual test media, exports and decodes MP4 and validates duration, audio and source preservation. UI launch and Linux FFmpeg tests passed in development; Windows execution and external providers have not been verified.
+
+## Not implemented yet
+Multitrack graphical timeline, visual preview in-app, generative video, ComfyUI, OpenMontage, WeftCut, HyperFrames, Remotion, Blender, style reference analysis, frame-level AI review, GPU acceleration, 4K, character studio and installer verification. No third-party repository code is bundled. Original media paths in project files are local and should not be published.
+
+Do not upload client or child recordings to external services without authorization. Review exports before publication.
