@@ -35,6 +35,19 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
   const layer = p.project.layers[p.selectedLayer];
   const total = totalTimelineDuration(p.project.clips);
 
+  const [stockProvider,setStockProvider] = useState('commons');
+  const [stockKind,setStockKind] = useState('video');
+  const [stockSearched,setStockSearched] = useState('');
+  const [stockStatus,setStockStatus] = useState<any>(null);
+  const [manimReady,setManimReady] = useState<any>(null);
+  const [manimTemplate,setManimTemplate] = useState('process-2d');
+  const [manimTitle,setManimTitle] = useState('');
+  const [manimItems,setManimItems] = useState('');
+  const [manimSeconds,setManimSeconds] = useState(5);
+  const [scienceClaim,setScienceClaim] = useState('');
+  const [scienceQuery,setScienceQuery] = useState('');
+  const [scienceProvider,setScienceProvider] = useState('local-deterministic');
+  const [scienceResult,setScienceResult] = useState<any>(null);
   const [stockQuery,setStockQuery] = useState('');
   const [stockRows,setStockRows] = useState<any[]>([]);
   const [stockTime,setStockTime] = useState(0);
@@ -276,16 +289,23 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
       <div className="inspector-scroll">
         {(p.mode === 'motion' || p.mode === 'ai') && (
           <div className="card-section">
-            <div className="sec-title">{tr('مكتبة المشاهد العلمية والواقعية','Visual Stock Library — Wikimedia Commons')}</div>
-            <p>{tr('البحث يرسل كلمات البحث فقط إلى Wikimedia. افحص المصدر والترخيص قبل إدراج الملف.','Search sends only your query to Wikimedia. Review source and license before importing.')}</p>
+            <div className="sec-title">{tr('مكتبة المشاهد العلمية والواقعية','Visual Stock Library — project assets')}</div>
+            <p>{tr('البحث يرسل كلمات البحث فقط إلى المزود المحدد. افحص المصدر والترخيص قبل الإدراج.','Search sends only your query to the selected provider. Review source and license before importing.')}</p>
+            <label>{tr('المصدر','Source')}<select value={stockProvider} disabled={p.busy} onChange={e=>{setStockProvider(e.target.value);setStockRows([]);setStockChecked(false);}}>
+              <option value="commons">Wikimedia Commons</option><option value="pexels">Pexels</option><option value="pixabay">Pixabay</option>
+            </select></label>
+            {stockProvider!=='commons' && <><label>{tr('النوع','Type')}<select value={stockKind} disabled={p.busy} onChange={e=>{setStockKind(e.target.value);setStockRows([]);setStockChecked(false);}}><option value="video">{tr('فيديو','Video')}</option><option value="image">{tr('صورة','Image')}</option></select></label>
+              <button disabled={p.busy} onClick={()=>void p.onRunJob('commercial_stock_status',{},setStockStatus)}>{tr('فحص المفاتيح المحلية','Check local API keys')}</button>
+              {stockStatus && <small>Pixabay: {stockStatus.pixabay?'configured':'missing'} · Pexels: {stockStatus.pexels?'configured':'missing'}</small>}
+            </>}
             <input value={stockQuery} placeholder={tr('مثال: brain anatomy','e.g. brain anatomy')} onChange={e=>setStockQuery(e.target.value)}/>
-            <button disabled={p.busy || stockQuery.trim().length<2} onClick={()=>{setStockRows([]);setStockChecked(false);void p.onRunJob('visual_stock_search',{query:stockQuery},(r:any)=>{setStockRows(r.items||[]);p.onMessage((r.items||[]).length+' licensed assets');});}}>{tr('بحث','Search')}</button>
+            <button disabled={p.busy || stockQuery.trim().length<2} onClick={()=>{setStockRows([]);setStockChecked(false);setStockSearched(stockQuery);void p.onRunJob(stockProvider==='commons'?'visual_stock_search':'commercial_stock_search',{query:stockQuery,provider:stockProvider,kind:stockKind},(r:any)=>{setStockRows(r.items||[]);p.onMessage((r.items||[]).length+' source results');});}}>{tr('بحث','Search')}</button>
             <label>{tr('موضع الإدراج بالثواني','Insert time (seconds)')}<input type="number" min={0} max={Math.max(0,total-.3)} step={.1} value={stockTime} onChange={e=>setStockTime(Math.max(0,Math.min(total-.3,+e.target.value||0)))}/></label>
             {stockRows.length>0 && <label><input type="checkbox" checked={stockChecked} onChange={e=>setStockChecked(e.target.checked)}/>{tr('أتعهد بمراجعة الترخيص ونسب العمل لصاحبه في الفيديو النهائي','I will review license and provide attribution in the final video')}</label>}
             {stockRows.map(s=><div className="card-section" key={s.id}>
-              <strong>{s.title}</strong><small>{s.mime} · {(s.size/1048576).toFixed(1)} MB · {s.license}</small>
+              <strong>{s.title}</strong><small>{s.mime} · {s.size? (s.size/1048576).toFixed(1)+' MB':'size unknown'} · {s.license}</small>
               <small>{s.artist}</small><input readOnly value={s.sourceUrl} aria-label="Source URL"/>
-              <button disabled={p.busy||!stockChecked||total<=stockTime+.2} onClick={()=>void p.onRunJob('visual_stock_import',{pageId:s.id,start:stockTime,total},(r:any)=>{p.onIngestVisuals(r,false);setStockChecked(false);})}>{tr('تحميل وإضافة إلى الفيديو','Download and insert')}</button>
+              <button disabled={p.busy||!stockChecked||total<=stockTime+.2} onClick={()=>void p.onRunJob(stockProvider==='commons'?'visual_stock_import':'commercial_stock_import',{pageId:s.id,start:stockTime,total,provider:stockProvider,kind:stockKind,query:stockSearched},(r:any)=>{p.onIngestVisuals(r,false);setStockChecked(false);})}>{tr('تحميل وإضافة إلى الفيديو','Download and insert')}</button>
             </div>)}
           </div>
         )}
@@ -318,6 +338,7 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
               {visualPlan.map((s,i)=><div className="card-section" key={i}>
                 <label><input type="checkbox" checked={s.selected} disabled={p.busy} onChange={e=>setVisualPlan(v=>v.map((x,j)=>j===i?{...x,selected:e.target.checked}:x))}/>{s.start.toFixed(1)}s · {s.duration.toFixed(1)}s · {s.templateId}</label>
                 <small>{s.excerpt}</small>
+                <button disabled={p.busy} onClick={()=>{setScienceClaim([s.title,...s.items].join(' — '));setScienceResult(null);}}>{tr('إرسال الادعاء للمراجعة العلمية','Review this claim')}</button>
                 <input aria-label="Visual title" value={s.title} maxLength={80} disabled={p.busy} onChange={e=>setVisualPlan(v=>v.map((x,j)=>j===i?{...x,title:e.target.value}:x))}/>
                 <textarea aria-label="Visual items" value={s.items.join('\n')} disabled={p.busy} onChange={e=>setVisualPlan(v=>v.map((x,j)=>j===i?{...x,items:e.target.value.split('\n').slice(0,3)}:x))}/>
               </div>)}
@@ -329,6 +350,31 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
             </>}
           </div>
         )}
+        {(p.mode==='motion'||p.mode==='ai') && <>
+          <div className="card-section">
+            <div className="sec-title">{tr('Manim — الشروحات ثنائية وثلاثية الأبعاد','Manim — 2D & 3D explainers')}</div>
+            <button disabled={p.busy} onClick={()=>void p.onRunJob('manim_status',{},setManimReady)}>{tr('فحص المحرك','Detect engine')}</button>
+            {manimReady && <small>{manimReady.installed?tr('مثبت','Installed'):tr('غير مثبت؛ ثبّت Manim Community وأضفه إلى PATH','Missing: install Manim Community and add to PATH')}</small>}
+            <label>{tr('القالب','Template')}<select value={manimTemplate} onChange={e=>setManimTemplate(e.target.value)}>
+              <option value="process-2d">{tr('خطوات ثنائية الأبعاد','2D process')}</option><option value="orbit-3d">{tr('مدار ثلاثي الأبعاد','3D orbit')}</option><option value="network-3d">{tr('شبكة ثلاثية الأبعاد','3D network')}</option><option value="geometry-3d">{tr('مجسمات هندسية','3D geometry')}</option>
+            </select></label>
+            <input value={manimTitle} maxLength={80} placeholder={tr('عنوان المشهد','Scene title')} onChange={e=>setManimTitle(e.target.value)}/>
+            {manimTemplate==='process-2d'&&<textarea value={manimItems} placeholder={tr('كل خطوة في سطر','One step per line')} onChange={e=>setManimItems(e.target.value)}/>}
+            <label>{tr('المدة (ثوانٍ)','Duration (seconds)')}<input type="number" min={3} max={12} value={manimSeconds} onChange={e=>setManimSeconds(Math.max(3,Math.min(12,+e.target.value||3)))}/></label>
+            <small>{tr('المجسمات مفاهيمية وليست نماذج تشريحية دقيقة. تستخدم موضع الإدراج أعلاه.','3D is conceptual, not anatomical. Uses insert time above.')}</small>
+            <button disabled={p.busy||!manimTitle.trim()||stockTime+manimSeconds>total} onClick={()=>void p.onRunJob('manim_render',{template:manimTemplate,title:manimTitle,items:manimItems.split('\n').filter(Boolean).slice(0,4),start:stockTime,total,seconds:manimSeconds,preset:p.project.preset},(r:any)=>p.onIngestVisuals(r,visualFull))}>{tr('رندر وإدراج','Render & insert')}</button>
+          </div>
+          <div className="card-section">
+            <div className="sec-title">{tr('مراجعة الأدلة العلمية','Scientific evidence review')}</div>
+            <p>{tr('أدخل ادعاءً عاماً وكلمات بحث إنجليزية دون بيانات المرضى أو الأطفال. النتائج ليست اعتماداً علمياً نهائياً.','Enter a public claim and English search terms, without patient/child identifiers. Results are not scientific approval.')}</p>
+            <textarea value={scienceClaim} maxLength={600} placeholder={tr('الادعاء المطلوب مراجعته','Claim to review')} onChange={e=>{setScienceClaim(e.target.value);setScienceResult(null);}}/>
+            <input value={scienceQuery} maxLength={200} placeholder="e.g. ADHD working memory systematic review" onChange={e=>{setScienceQuery(e.target.value);setScienceResult(null);}}/>
+            <select value={scienceProvider} onChange={e=>{setScienceProvider(e.target.value);setScienceResult(null);}}><option value="local-deterministic">{tr('استرجاع الأدلة فقط','Evidence retrieval only')}</option><option value="codex">Codex CLI</option><option value="claude">Claude CLI</option><option value="gemini">Gemini CLI</option></select>
+            <small>{tr('المحرك الخارجي يستقبل الادعاء والملخصات عند اختياره.','A selected external CLI receives the claim and abstracts.')}</small>
+            <button disabled={p.busy||!scienceClaim.trim()||scienceQuery.trim().length<3} onClick={()=>{setScienceResult(null);void p.onRunJob('scientific_review',{claim:scienceClaim,query:scienceQuery,provider:scienceProvider},setScienceResult);}}>{tr('ابحث وراجع الأدلة','Retrieve & review evidence')}</button>
+            {scienceResult && <><strong>{scienceResult.status}</strong><p>{scienceResult.notes}</p><small>{tr('المراجعة البشرية مطلوبة دائماً','Human review always required')}</small>{scienceResult.sources.map((s:any)=><div key={s.id}><strong>{s.title}</strong><small>{s.year} · PMID {s.id} {scienceResult.citedIds?.includes(s.id)?' · AI cited':''}</small><input readOnly value={s.url}/><details><summary>{tr('الملخص','Abstract')}</summary><p>{s.abstract}</p></details></div>)}</>}
+          </div>
+        </>}
         {/* 1. EDITING WORKSPACE */}
         {p.mode === 'editing' && (
           <>

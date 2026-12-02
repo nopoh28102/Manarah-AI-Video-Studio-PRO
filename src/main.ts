@@ -91,6 +91,7 @@ const operations = new Set([
   // Viral Reels Engine, SFX Library, 99Sounds Packs, Opus Motion Library & Auto Sound Design
   'sfx_catalog', 'sfx_pack_register', 'sfx_pack_list', 'sfx_browse', 'auto_sfx',
   'viral_catalog', 'viral_scene_html', 'viral_reel_assemble',
+  'commercial_stock_status', 'commercial_stock_search', 'commercial_stock_import', 'manim_status', 'manim_render', 'scientific_review',
   'visual_plan', 'visual_render', 'visual_stock_search', 'visual_stock_import',
   'opus_status', 'opus_catalog', 'opus_suggest', 'opus_render', 'opus_recipe_render',
 ]);
@@ -185,7 +186,7 @@ function worker(op: string, data: any) {
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'],
       env: {
-        ...process.env,
+        ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !['PIXABAY_API_KEY','PEXELS_API_KEY'].includes(k.toUpperCase()) || op.startsWith('commercial_stock_'))),
         PATH: [
           ...(app.isPackaged ? [path.join(root, 'ffmpeg')] : []),
           ...(process.platform === 'win32' && process.env.APPDATA ? [path.join(process.env.APPDATA, 'npm')] : []),
@@ -263,7 +264,7 @@ function worker(op: string, data: any) {
             value.media = register(value.output);
           }
         }
-        if (['visual_render', 'visual_stock_import'].includes(op) && Array.isArray(value?.scenes)) {
+        if (['visual_render', 'visual_stock_import', 'commercial_stock_import', 'manim_render'].includes(op) && Array.isArray(value?.scenes)) {
           for (const scene of value.scenes) {
             if (!scene.output || !isManagedMotionPath(scene.output) || !existsSync(scene.output)) throw Error('Invalid managed visual output');
             scene.media = register(scene.output);
