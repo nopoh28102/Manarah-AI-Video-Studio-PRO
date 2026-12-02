@@ -1,4 +1,4 @@
-# Manarah AI Video Studio PRO — Electron rewrite (1.0.0-alpha.2)
+# Manarah AI Video Studio PRO — Electron rewrite (1.0.0-alpha.3)
 
 Electron + React + TypeScript desktop app. Python headless media workers, SQLite project storage and FFmpeg. Replaces the old Tkinter application; Git history preserves it.
 

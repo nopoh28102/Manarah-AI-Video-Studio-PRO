@@ -12,9 +12,10 @@ class WorkflowTest(unittest.TestCase):
             styled=template(project,'reels');self.assertEqual(styled['preset'],'portrait');self.assertNotIn('preset',project)
             report=preview({**project,'preset':'landscape'},out);self.assertAlmostEqual(report['duration'],3,delta=.3)
             v=next(s for s in probe(out)['streams'] if s['codec_type']=='video');self.assertEqual(v['width'],640)
-            # The overlay moves: a fixed pixel on the left changes from red to blue.
+            # Sample within the blue base (80px pillarbox at 640x360), not black padding.
+            # The moving red overlay covers x=100 early but not late.
             def pixel(t):
-                return subprocess.check_output([tool('ffmpeg'),'-v','error','-ss',str(t),'-i',str(out),'-frames:v','1','-vf','crop=2:2:40:20,format=rgb24','-f','rawvideo','-'])
+                return subprocess.check_output([tool('ffmpeg'),'-v','error','-ss',str(t),'-i',str(out),'-frames:v','1','-vf','crop=2:2:100:20,format=rgb24','-f','rawvideo','-'])
             early=pixel(.65);late=pixel(2)
             self.assertGreater(early[0],early[2]+40);self.assertGreater(late[2],late[0]+40)
             with self.assertRaises(ValueError):prepare(project,'','local')
