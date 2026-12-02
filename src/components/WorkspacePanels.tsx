@@ -102,10 +102,27 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
   const [viralBadge, setViralBadge] = useState('انتبه لهذه المعلومة!');
   const [viralMetric, setViralMetric] = useState('89%');
   const [viralCapStyle, setViralCapStyle] = useState<'hormozi-gold' | 'manarah-teal' | 'neon-cyber' | 'minimal-edu'>('hormozi-gold');
-  const [viralMusicBed, setViralMusicBed] = useState<'ambient_reels_beat' | 'ambient_edu_pad' | 'none'>('ambient_reels_beat');
+  const [viralMusicBed, setViralMusicBed] = useState<string>('99s_loop_hiphop');
   const [viralAutoSfx, setViralAutoSfx] = useState(true);
   const [viralGrain, setViralGrain] = useState(true);
   const [sfxList, setSfxList] = useState<any[]>([]);
+  const [sfxBrowse, setSfxBrowse] = useState<any>(null);
+  const [sfxQuery, setSfxQuery] = useState('');
+  const [sfxCat, setSfxCat] = useState('all');
+  const [sfxPack, setSfxPack] = useState('all');
+  const [playingSfxUrl, setPlayingSfxUrl] = useState('');
+  const [sfxPlayer] = useState<HTMLAudioElement>(() => new Audio());
+
+  // Opus Motion Library (617 Motions · 148 Styles · 97 Transitions · 33 Recipes)
+  const [opusData, setOpusData] = useState<any>(null);
+  const [opusQuery, setOpusQuery] = useState('');
+  const [opusCat, setOpusCat] = useState('all');
+  const [opusSelected, setOpusSelected] = useState('stamp-slam');
+  const [opusStyle, setOpusStyle] = useState('');
+  const [opusFormat, setOpusFormat] = useState<'portrait' | 'landscape' | 'square'>('portrait');
+  const [opusFrames, setOpusFrames] = useState(120);
+  const [opusPropsJson, setOpusPropsJson] = useState('{"lines":["MANARAH PRO","STUDIO 2026"],"keyword":"REELS"}');
+  const [opusRecipe, setOpusRecipe] = useState('hero-aurora-night');
 
   // Render & Engines
   const [encoder, setEncoder] = useState('libx264');
@@ -565,6 +582,121 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
             </div>
 
             <div className="card-section">
+              <div className="sec-title"><Sparkles size={13} /> Opus Motion Library (617 Motions · 148 Styles · 97 Transitions · 33 Recipes)</div>
+              <div className="row-2">
+                <button
+                  className="action-primary"
+                  disabled={p.busy}
+                  onClick={() => void p.onRunJob('opus_catalog', { query: opusQuery, category: opusCat, limit: 80 }, (d) => setOpusData(d))}
+                >
+                  {opusData ? `Refresh Opus (${opusData.totalCatalog || 617})` : 'Load Opus 617 Motions'}
+                </button>
+                <button
+                  disabled={p.busy || !opusQuery.trim()}
+                  onClick={() => void p.onRunJob('opus_suggest', { brief: opusQuery, limit: 15 }, (res: any) => {
+                    if (res?.motions) setOpusData((prev: any) => ({ ...(prev || {}), motions: res.motions, totalMatches: res.motions.length }));
+                  })}
+                >
+                  AI Match Brief
+                </button>
+              </div>
+              <div className="row-2">
+                <input
+                  placeholder="Search 617 motions (title, chart, 3d, hud, glitch...)"
+                  value={opusQuery}
+                  onChange={(e) => setOpusQuery(e.target.value)}
+                />
+                <select
+                  value={opusCat}
+                  onChange={(e) => {
+                    setOpusCat(e.target.value);
+                    void p.onRunJob('opus_catalog', { query: opusQuery, category: e.target.value, limit: 80 }, (d) => setOpusData(d));
+                  }}
+                >
+                  <option value="all">All 19 Families ({opusData?.totalCatalog || 617})</option>
+                  {(opusData?.categories || []).map((c: any) => (
+                    <option key={c.name} value={c.name}>{c.name} ({c.count})</option>
+                  ))}
+                </select>
+              </div>
+              {opusData?.motions?.length > 0 && (
+                <div className="mini-list" style={{ maxHeight: 160, overflowY: 'auto' }}>
+                  {opusData.motions.slice(0, 40).map((m: any) => (
+                    <button
+                      key={m.id}
+                      className={opusSelected === m.id ? 'action-primary' : ''}
+                      onClick={() => {
+                        setOpusSelected(m.id);
+                        setOpusFrames(m.durationInFrames || 120);
+                        setOpusPropsJson(JSON.stringify(m.props || {}, null, 2));
+                      }}
+                    >
+                      <strong>{m.id}</strong> · {m.category} · {m.durationInFrames || 120}f
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="row-3">
+                <label>Motion ID<input dir="ltr" value={opusSelected} onChange={(e) => setOpusSelected(e.target.value)} /></label>
+                <label>Format
+                  <select value={opusFormat} onChange={(e) => setOpusFormat(e.target.value as any)}>
+                    <option value="portrait">9:16 Reels</option>
+                    <option value="landscape">16:9 HD</option>
+                    <option value="square">1:1 Square</option>
+                  </select>
+                </label>
+                <label>Frames<input type="number" min="30" max="900" step="15" value={opusFrames} onChange={(e) => setOpusFrames(+e.target.value)} /></label>
+              </div>
+              <label>One-Line Visual Style (148 Styles)
+                <select value={opusStyle} onChange={(e) => setOpusStyle(e.target.value)}>
+                  <option value="">Default Motion Palette</option>
+                  {(opusData?.styles || []).map((st: any) => (
+                    <option key={st.id} value={st.id}>{st.name} ({st.family})</option>
+                  ))}
+                </select>
+              </label>
+              <label>Motion Props JSON<textarea rows={3} dir="ltr" value={opusPropsJson} onChange={(e) => setOpusPropsJson(e.target.value)} /></label>
+              <button
+                className="action-accent wide"
+                disabled={p.busy || !opusSelected.trim()}
+                onClick={async () => {
+                  let parsedProps = {};
+                  try { parsedProps = JSON.parse(opusPropsJson || '{}'); } catch { p.onMessage('Invalid Opus props JSON'); return; }
+                  const output = await api.output('mp4');
+                  if (!output) return;
+                  await p.onRunJob('opus_render', {
+                    motionId: opusSelected,
+                    props: parsedProps,
+                    format: opusFormat,
+                    frames: opusFrames,
+                    fps: 30,
+                    style: opusStyle,
+                    output,
+                  }, (r) => p.onIngestRendered(r, `Opus: ${opusSelected}`));
+                }}
+              >
+                <Play size={12} /> Render Opus Motion → Timeline (MP4)
+              </button>
+              <div className="row-2" style={{ marginTop: 6 }}>
+                <select value={opusRecipe} onChange={(e) => setOpusRecipe(e.target.value)}>
+                  {(opusData?.recipes?.length ? opusData.recipes : [{ id: 'hero-aurora-night', title: 'hero-aurora-night' }, { id: 'product-launch', title: 'product-launch' }, { id: 'data-story-60s', title: 'data-story-60s' }]).map((rc: any) => (
+                    <option key={rc.id} value={rc.id}>{rc.id} ({rc.sceneCount || 1} scenes)</option>
+                  ))}
+                </select>
+                <button
+                  disabled={p.busy}
+                  onClick={async () => {
+                    const output = await api.output('mp4');
+                    if (!output) return;
+                    await p.onRunJob('opus_recipe_render', { recipeId: opusRecipe, format: opusFormat, style: opusStyle, output }, (r) => p.onIngestRendered(r, `Recipe: ${opusRecipe}`));
+                  }}
+                >
+                  Render Recipe → Timeline
+                </button>
+              </div>
+            </div>
+
+            <div className="card-section">
               <div className="sec-title">Remotion Composition Studio</div>
               <div className="row-2">
                 <button
@@ -700,37 +832,101 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
             </div>
 
             <div className="card-section">
-              <div className="sec-title"><Sparkles size={13} /> Studio Sound Effects Library (12 WAV SFX + Auto Sound Design)</div>
+              <div className="sec-title"><Sparkles size={13} /> Studio SFX & 99Sounds Loops Library (28 Built-in + 614 Indexed WAVs)</div>
               <div className="row-2">
-                <button disabled={p.busy} onClick={() => void p.onRunJob('sfx_catalog', {}, (rows) => setSfxList(rows || []))}>Load 12 Built-in SFX</button>
                 <button
-                  className="action-accent"
-                  disabled={p.busy || !clip}
+                  className="action-primary"
+                  disabled={p.busy}
+                  onClick={() => void p.onRunJob('sfx_browse', { query: sfxQuery, category: sfxCat, packId: sfxPack, limit: 120 }, (res) => { setSfxBrowse(res); setSfxList(res?.items || []); })}
+                >
+                  {sfxBrowse ? `Refresh (${sfxBrowse.totalMatches} sounds)` : 'Browse SFX & 99Sounds'}
+                </button>
+                <button
+                  disabled={p.busy}
                   onClick={async () => {
-                    const out = await api.output('mp4');
-                    if (!out || !clip) return;
-                    await p.onRunJob('auto_sfx', {
-                      source: clip.path,
-                      output: out,
-                      musicBed: viralMusicBed,
-                      musicVolume: 0.14,
-                      events: [
-                        { sfx: 'impact_boom', time: 0.05, volume: 0.55 },
-                        { sfx: 'pop_bubble', time: 0.8, volume: 0.45 },
-                        { sfx: 'whoosh_fast', time: Math.max(0.2, (clip.end - clip.start) * 0.5), volume: 0.55 },
-                      ],
-                    }, (r) => p.onIngestRendered(r, 'Auto-SFX Mix'));
+                    const dir = await pickOne('folder');
+                    if (!dir) return;
+                    await p.onRunJob('sfx_pack_register', { folder: dir.path, name: dir.name }, () => {
+                      void p.onRunJob('sfx_browse', { query: sfxQuery, category: 'all', packId: 'all', limit: 120 }, (res) => { setSfxBrowse(res); setSfxList(res?.items || []); });
+                    });
                   }}
                 >
-                  Apply Auto-SFX to Clip
+                  + Mount SFX Pack Folder
                 </button>
               </div>
+              <div className="row-2">
+                <input
+                  placeholder="Search impact, riser, 120BPM, piano, vocal..."
+                  value={sfxQuery}
+                  onChange={(e) => setSfxQuery(e.target.value)}
+                />
+                <select
+                  value={sfxCat}
+                  onChange={(e) => {
+                    setSfxCat(e.target.value);
+                    void p.onRunJob('sfx_browse', { query: sfxQuery, category: e.target.value, packId: sfxPack, limit: 120 }, (res) => { setSfxBrowse(res); setSfxList(res?.items || []); });
+                  }}
+                >
+                  <option value="all">All Categories</option>
+                  {(sfxBrowse?.categories || []).map((c: any) => (
+                    <option key={c.name} value={c.name}>{c.name} ({c.count})</option>
+                  ))}
+                </select>
+              </div>
+              <button
+                className="action-accent wide"
+                disabled={p.busy || !clip}
+                onClick={async () => {
+                  const out = await api.output('mp4');
+                  if (!out || !clip) return;
+                  await p.onRunJob('auto_sfx', {
+                    source: clip.path,
+                    output: out,
+                    musicBed: viralMusicBed,
+                    musicVolume: 0.16,
+                    events: [
+                      { sfx: '99s_impact_01', time: 0.05, volume: 0.65 },
+                      { sfx: 'pop_bubble', time: 0.8, volume: 0.45 },
+                      { sfx: '99s_riser_cinematic', time: Math.max(0.2, (clip.end - clip.start) * 0.45), volume: 0.5 },
+                    ],
+                  }, (r) => p.onIngestRendered(r, 'Auto-SFX 99Sounds Mix'));
+                }}
+              >
+                Apply 99Sounds Auto-SFX + Music Loop to Selected Clip
+              </button>
               {sfxList.length > 0 && (
-                <div className="mini-list">
-                  {sfxList.map((s) => (
-                    <div key={s.id} className="mini-card">
-                      <strong>{p.lang === 'ar' ? s.nameAr : s.name}</strong>
-                      <small>{s.category} · {s.duration}s · {s.id}.wav</small>
+                <div className="mini-list" style={{ maxHeight: 220, overflowY: 'auto' }}>
+                  {sfxList.slice(0, 60).map((s: any) => (
+                    <div key={`${s.id}-${s.path}`} className="mini-card">
+                      <strong>{p.lang === 'ar' && s.nameAr ? s.nameAr : s.name}</strong>
+                      <small>
+                        {s.category}
+                        {s.bpm ? ` · ${s.bpm} BPM` : ''}
+                        {s.key ? ` · ${s.key}` : ''}
+                        {s.pack ? ` · ${s.pack}` : ''}
+                      </small>
+                      <div className="eng-actions">
+                        {s.url && (
+                          <button
+                            onClick={() => {
+                              if (playingSfxUrl === s.url) {
+                                sfxPlayer.pause();
+                                setPlayingSfxUrl('');
+                              } else {
+                                sfxPlayer.src = s.url;
+                                void sfxPlayer.play();
+                                setPlayingSfxUrl(s.url);
+                                sfxPlayer.onended = () => setPlayingSfxUrl('');
+                              }
+                            }}
+                          >
+                            {playingSfxUrl === s.url ? 'Stop' : 'Preview'}
+                          </button>
+                        )}
+                        <button onClick={() => { p.onPatchProject({ music: s.path }); setViralMusicBed(s.path); p.onMessage(`Attached "${s.name}" as Music / SFX Bed`); }}>
+                          Use as Music Bed
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -932,10 +1128,16 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
                   </select>
                 </label>
               </div>
-              <label>Reels Music Bed
-                <select value={viralMusicBed} onChange={(e) => setViralMusicBed(e.target.value as any)}>
-                  <option value="ambient_reels_beat">Modern Minimal Reels Beat (120 BPM)</option>
-                  <option value="ambient_edu_pad">Warm Educational Pad</option>
+              <label>Reels Music Bed (Manarah + 99Sounds Studio Pack)
+                <select value={viralMusicBed} onChange={(e) => setViralMusicBed(e.target.value)}>
+                  <option value="99s_loop_hiphop">99Sounds Hip-Hop Reels Beat (98 BPM)</option>
+                  <option value="99s_loop_edm_100">99Sounds EDM Reels Beat (100 BPM)</option>
+                  <option value="99s_loop_house_124">99Sounds Modern House Beat (124 BPM)</option>
+                  <option value="99s_loop_piano">99Sounds Cinematic Piano Loop (120 BPM)</option>
+                  <option value="99s_loop_guitar">99Sounds Bass Guitar Groove (120 BPM)</option>
+                  <option value="99s_loop_vocal">99Sounds Soul Vocals Loop (140 BPM)</option>
+                  <option value="ambient_reels_beat">Manarah Minimal Reels Beat (120 BPM)</option>
+                  <option value="ambient_edu_pad">Manarah Warm Educational Pad</option>
                   <option value="none">No Music Bed</option>
                 </select>
               </label>

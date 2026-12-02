@@ -18,6 +18,8 @@ from manarah_mastering import measure_audio, encoder_inventory
 from manarah_stt import status as speech_status
 from character_studio import validate_image, mouth_intervals
 from timeline_bridge import AUDIO_PLATFORM_PRESETS, render_v2
+from opus_motion import opus_status
+from sfx_engine import ensure_sfx_library, list_sound_packs
 
 
 @contextlib.contextmanager
@@ -214,6 +216,10 @@ def engine_manager_status():
     stt = speech_status()
     remotion_dir = Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'ManarahStudio' / 'engines' / 'remotion'
     remotion_ok = (remotion_dir / 'node_modules' / '@remotion' / 'cli' / 'package.json').is_file()
+    opus = opus_status()
+    sound_packs = list_sound_packs()
+    ext_wavs = sum(p.get('count', 0) for p in sound_packs if p.get('exists'))
+    bundled_sfx = len(ensure_sfx_library())
 
     def item(eid, name, category, path, status, size_mb, license_name, install_kind='', note=''):
         return {
@@ -267,9 +273,11 @@ def engine_manager_status():
         item('gemini', 'Google Gemini CLI', 'AI & Motion Engines', gemini_path, 'ready' if gemini_authed else ('login_required' if gemini_path else 'missing'), 25, 'Apache-2.0', 'gemini_login', 'Authenticated official session ready.' if gemini_authed else 'CLI installed — click Sign In (Google) to complete OAuth login.'),
         item('ollama', 'Ollama Local LLM/VLM (Excluded / Optional)', 'AI & Motion Engines', ollama_path, 'ready' if (ollama_tags and ollama_tags.get('models')) else ('excluded' if not ollama_path else 'model_required'), 750, 'MIT', 'optional', 'Optional local LLM (excluded by user preference for low-RAM devices).'),
         item('hyperframes', 'HyperFrames Motion Engine', 'AI & Motion Engines', hf_path, 'ready' if hf_path else 'installed', 120, 'Apache-2.0', 'tools', 'HyperFrames CLI + Built-in Chromium GSAP Offscreen Renderer ready.'),
+        item('opus-motion', 'Opus Motion Library (617 Motions)', 'AI & Motion Engines', opus.get('path', ''), 'ready' if opus.get('ready') else ('installed' if opus.get('installed') else 'missing'), 380, 'MIT', 'custom_path', f"{opus['counts']['motions']} motions · {opus['counts']['styles']} styles · {opus['counts']['transitions']} transitions · {opus['counts']['recipes']} recipes." if opus.get('ready') else '616+ Remotion/React motions + 97 transitions + 148 styles + MCP.'),
         item('remotion', 'Remotion Managed Workspace', 'AI & Motion Engines', str(remotion_dir) if remotion_ok else '', 'ready' if remotion_ok else 'missing', 260, 'Remotion Company License', 'tools', 'Free for individuals/<=3 employees; commercial license required for larger teams.'),
 
         # 3. Audio Models
+        item('sfx-library', 'Manarah + 99Sounds SFX & Loops', 'Audio Models', sound_packs[0]['folder'] if sound_packs else str(Path(__file__).resolve().parent.parent / 'assets' / 'sfx'), 'ready', 4, 'Royalty-Free / Bundled', 'sfx_pack', f'{bundled_sfx} built-in studio SFX/loops + {ext_wavs} indexed external WAVs across {len(sound_packs)} pack(s).'),
         item('elevenlabs', 'ElevenLabs Official CLI', 'Audio Models', eleven_path, 'ready' if eleven_authed else ('login_required' if eleven_path else 'missing'), 20, 'MIT / Paid API', 'eleven_login', 'Authenticated & ready for narration.' if eleven_authed else 'CLI installed — click Sign In (OAuth) to authenticate.'),
         item('faster-whisper', 'Faster-Whisper (Arabic ASR)', 'Audio Models', stt.get('python', ''), 'ready' if stt.get('ready') else 'missing', 480, 'MIT', 'speech_install', 'Isolated local venv; model downloads on first transcription.'),
         item('deepfilter', 'DeepFilterNet', 'Audio Models', df_path, 'ready' if df_path else 'missing', 90, 'MIT/Apache-2.0', 'custom_path', 'Neural speech denoising executable.'),

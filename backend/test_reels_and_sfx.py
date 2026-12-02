@@ -11,7 +11,7 @@ from reels_engine import (
 class ViralReelsAndSfxTest(unittest.TestCase):
     def test_12_sfx_library_and_gsap_html_scenes(self):
         rows = ensure_sfx_library()
-        self.assertEqual(len(rows), 12)
+        self.assertGreaterEqual(len(rows), 28)
         for r in rows:
             p = Path(r['path'])
             self.assertTrue(p.is_file())

@@ -88,8 +88,10 @@ const operations = new Set([
   'hardware_profile', 'engine_manager', 'engine_custom_path', 'vmaf_measure',
   'audio_master_pro', 'self_improve_quality', 'vfx_pro',
   'character_pro_save', 'character_pro_list', 'character_animate_pro',
-  // Viral Reels Engine, SFX Library & Auto Sound Design
-  'sfx_catalog', 'auto_sfx', 'viral_catalog', 'viral_scene_html', 'viral_reel_assemble',
+  // Viral Reels Engine, SFX Library, 99Sounds Packs, Opus Motion Library & Auto Sound Design
+  'sfx_catalog', 'sfx_pack_register', 'sfx_pack_list', 'sfx_browse', 'auto_sfx',
+  'viral_catalog', 'viral_scene_html', 'viral_reel_assemble',
+  'opus_status', 'opus_catalog', 'opus_suggest', 'opus_render', 'opus_recipe_render',
 ]);
 
 const mediaKeys = [
@@ -515,7 +517,11 @@ function setup() {
     if (op === 'proxy_auto') return generateManagedProxy(data.source, data.encoder || 'libx264');
     if (op === 'render_viral_scene') return handleRenderViralScene(data);
     if (op === 'produce_viral_reel') return handleProduceViralReel(data);
-    return worker(op, data);
+    const result: any = await worker(op, data);
+    if (op === 'sfx_browse' && result && Array.isArray(result.items)) {
+      result.items = result.items.map((it: any) => (it?.path ? { ...it, url: register(it.path).url } : it));
+    }
+    return result;
   });
 
   ipcMain.handle('cancel', () => cancel());

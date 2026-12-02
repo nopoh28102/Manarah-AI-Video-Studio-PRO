@@ -44,7 +44,13 @@ from pro_engines import (
     master_audio_configurable,self_improve_quality_loop,vfx_process_pro,
     character_pro_save,character_pro_list,animate_character_pro,
 )
-from sfx_engine import ensure_sfx_library,apply_auto_sound_design
+from sfx_engine import (
+    ensure_sfx_library,apply_auto_sound_design,
+    register_sound_pack,list_sound_packs,browse_sound_library,
+)
+from opus_motion import (
+    opus_status,opus_catalog,opus_suggest,opus_render_motion,opus_render_recipe,
+)
 from reels_engine import (
     VIRAL_REELS_TEMPLATES,VIRAL_TRANSITIONS,VIRAL_CAPTION_STYLES,
     build_viral_reels_html,assemble_viral_reel,
@@ -101,9 +107,18 @@ def execute(op,d):
     if op=='character_pro_save':return character_pro_save(d['profile'])
     if op=='character_pro_list':return character_pro_list()
     if op=='character_animate_pro':return animate_character_pro(d['reference'],d['expression'],d['audio'],d['output'],d.get('preset','landscape'),float(d.get('threshold',.035)),d.get('bgColor','#122031'),d.get('subtitle',''),progress)
-    # Viral Reels Engine, SFX Library & Auto Sound Design
+    # Viral Reels Engine, SFX Library, 99Sounds Packs & Auto Sound Design
     if op=='sfx_catalog':return ensure_sfx_library()
+    if op=='sfx_pack_register':return register_sound_pack(d['folder'],d.get('name'))
+    if op=='sfx_pack_list':return list_sound_packs()
+    if op=='sfx_browse':return browse_sound_library(d.get('query',''),d.get('category','all'),d.get('packId','all'),int(d.get('limit',120)))
     if op=='auto_sfx':return apply_auto_sound_design(d['source'],d.get('events',[]),d['output'],d.get('musicBed','ambient_reels_beat'),float(d.get('musicVolume',.14)),d.get('customSfxDir'),progress)
+    # Opus Motion Library (617 Motions, 148 Styles, 97 Transitions, 33 Recipes)
+    if op=='opus_status':return opus_status()
+    if op=='opus_catalog':return opus_catalog(d.get('query',''),d.get('category','all'),int(d.get('limit',80)))
+    if op=='opus_suggest':return opus_suggest(d.get('brief',''),int(d.get('limit',10)))
+    if op=='opus_render':return opus_render_motion(d['motionId'],d['output'],d.get('props'),d.get('format','portrait'),d.get('frames'),int(d.get('fps',30)),d.get('style',''),progress)
+    if op=='opus_recipe_render':return opus_render_recipe(d['recipeId'],d['output'],d.get('format','portrait'),d.get('style',''),d.get('overrides'),d.get('frames'),progress)
     if op=='viral_catalog':return {'templates':VIRAL_REELS_TEMPLATES,'transitions':VIRAL_TRANSITIONS,'captionStyles':VIRAL_CAPTION_STYLES}
     if op=='viral_scene_html':return {'html':build_viral_reels_html(d.get('templateId','reels-hook-punch'),d.get('props'),int(d.get('width',1080)),int(d.get('height',1920)),float(d.get('duration',4.0)))}
     if op=='viral_reel_assemble':return assemble_viral_reel(d['scenes'],d['output'],d.get('captions'),d.get('captionStyle','hormozi-gold'),d.get('transitions'),d.get('musicBed','ambient_reels_beat'),float(d.get('musicVolume',.14)),bool(d.get('autoSfx',True)),bool(d.get('filmGrain',True)),int(d.get('width',1080)),int(d.get('height',1920)),int(d.get('fps',30)),progress)

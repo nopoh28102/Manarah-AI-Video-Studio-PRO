@@ -1,17 +1,41 @@
 """Studio-Grade Procedural DSP Sound Effects Library & Auto Sound Design Engine.
 Generates 12 clean 48kHz stereo WAV SFX + modern Reels musical beds with zero copyright risk,
 and supports automatic event-synced sound design + user custom SFX packs."""
+import contextlib
+import json
 import math
 import os
 import random
+import re
+import sqlite3
 import struct
 import tempfile
+import time
 import wave
 from pathlib import Path
 from engine import ff, probe, duration
 from production import new_output, finalize
 
 SR = 48000
+
+CURATED_99SOUNDS = [
+    {'id': '99s_impact_01', 'name': '99Sounds Cinematic Impact 01', 'nameAr': 'ضربة إمباكت سينمائية 1 (99Sounds)', 'category': '99Sounds FX', 'pack': '99Sounds x Monosounds', 'ext': '.mp3', 'duration': 4.0},
+    {'id': '99s_impact_02', 'name': '99Sounds Cinematic Impact 02', 'nameAr': 'ضربة إمباكت سينمائية 2 (99Sounds)', 'category': '99Sounds FX', 'pack': '99Sounds x Monosounds', 'ext': '.mp3', 'duration': 4.0},
+    {'id': '99s_subdrop_01', 'name': '99Sounds Subdrop F 01', 'nameAr': 'سب-دروب عميق 1 (99Sounds)', 'category': '99Sounds FX', 'pack': '99Sounds x Monosounds', 'ext': '.mp3', 'duration': 2.5},
+    {'id': '99s_subdrop_02', 'name': '99Sounds Subdrop F 02', 'nameAr': 'سب-دروب عميق 2 (99Sounds)', 'category': '99Sounds FX', 'pack': '99Sounds x Monosounds', 'ext': '.mp3', 'duration': 3.5},
+    {'id': '99s_riser_cinematic', 'name': '99Sounds Riser C#', 'nameAr': 'رايزر تصاعدي سينمائي (99Sounds)', 'category': '99Sounds FX', 'pack': '99Sounds x Monosounds', 'ext': '.mp3', 'duration': 4.0},
+    {'id': '99s_uplifter_01', 'name': '99Sounds Uplifter 01', 'nameAr': 'أبليفتر تشويقي 1 (99Sounds)', 'category': '99Sounds FX', 'pack': '99Sounds x Monosounds', 'ext': '.mp3', 'duration': 4.5},
+    {'id': '99s_uplifter_snare', 'name': '99Sounds Uplifter + Snares', 'nameAr': 'أبليفتر مع طبول حماسية (99Sounds)', 'category': '99Sounds FX', 'pack': '99Sounds x Monosounds', 'ext': '.mp3', 'duration': 4.5},
+    {'id': '99s_downlifter_01', 'name': '99Sounds Downlifter 01', 'nameAr': 'داونليفتر هبوط 1 (99Sounds)', 'category': '99Sounds FX', 'pack': '99Sounds x Monosounds', 'ext': '.mp3', 'duration': 3.5},
+    {'id': '99s_downlifter_02', 'name': '99Sounds Downlifter 02', 'nameAr': 'داونليفتر هبوط 2 (99Sounds)', 'category': '99Sounds FX', 'pack': '99Sounds x Monosounds', 'ext': '.mp3', 'duration': 3.5},
+    {'id': '99s_swell_01', 'name': '99Sounds Atmospheric Swell', 'nameAr': 'موجة انتقال ناعمة (99Sounds)', 'category': '99Sounds FX', 'pack': '99Sounds x Monosounds', 'ext': '.mp3', 'duration': 4.0},
+    {'id': '99s_loop_edm_100', 'name': '99Sounds EDM Loop 100 BPM', 'nameAr': 'إيقاع ريلز EDM 100 BPM', 'category': '99Sounds Loops', 'pack': '99Sounds x Monosounds', 'ext': '.mp3', 'bpm': 100, 'duration': 9.6},
+    {'id': '99s_loop_house_124', 'name': '99Sounds House Loop 124 BPM', 'nameAr': 'إيقاع هاوس عصري 124 BPM', 'category': '99Sounds Loops', 'pack': '99Sounds x Monosounds', 'ext': '.mp3', 'bpm': 124, 'duration': 7.7},
+    {'id': '99s_loop_hiphop', 'name': '99Sounds Hip-Hop Beat 98 BPM', 'nameAr': 'بيت هيب هوب ريلز 98 BPM', 'category': '99Sounds Loops', 'pack': '99Sounds x Monosounds', 'ext': '.mp3', 'bpm': 98, 'duration': 9.8},
+    {'id': '99s_loop_piano', 'name': '99Sounds Piano Loop 120 BPM C#m', 'nameAr': 'لوب بيانو سينمائي 120 BPM', 'category': '99Sounds Loops', 'pack': '99Sounds x Monosounds', 'ext': '.mp3', 'bpm': 120, 'key': 'C#min', 'duration': 16.0},
+    {'id': '99s_loop_guitar', 'name': '99Sounds Bass Guitar 120 BPM Am', 'nameAr': 'لوب جيتار باس 120 BPM', 'category': '99Sounds Loops', 'pack': '99Sounds x Monosounds', 'ext': '.mp3', 'bpm': 120, 'key': 'Am', 'duration': 8.0},
+    {'id': '99s_loop_vocal', 'name': '99Sounds Soul Vocals 140 BPM Gm', 'nameAr': 'خلفية فوكال سول 140 BPM', 'category': '99Sounds Loops', 'pack': '99Sounds x Monosounds', 'ext': '.mp3', 'bpm': 140, 'key': 'Gm', 'duration': 10.3},
+]
 
 SFX_CATALOG = [
     {'id': 'whoosh_fast', 'name': 'Fast Air Whoosh', 'nameAr': 'هواء انتقال سريع', 'category': 'Transitions', 'duration': 0.42},
@@ -285,7 +309,7 @@ def _synth_reels_beat(dur=8.0):
 
 
 def ensure_sfx_library():
-    """Generate all 12 studio WAV SFX assets into assets/sfx/ if not already present."""
+    """Generate all 12 studio WAV SFX assets into assets/sfx/ and include bundled 99Sounds pack."""
     d = sfx_dir()
     generators = {
         'whoosh_fast': lambda: _synth_whoosh(0.42, 180, 2600, 1.0, 11),
@@ -307,11 +331,134 @@ def ensure_sfx_library():
         if not path.is_file() or path.stat().st_size < 1000:
             l, r = generators[item['id']]()
             _write_stereo_wav(path, l, r)
-        rows.append({**item, 'path': str(path)})
+        rows.append({**item, 'pack': 'Manarah Built-in', 'path': str(path)})
+    s99 = d / '99sounds'
+    if s99.is_dir():
+        for item in CURATED_99SOUNDS:
+            p = s99 / f"{item['id']}{item.get('ext', '.mp3')}"
+            if p.is_file():
+                rows.append({**item, 'path': str(p)})
     return rows
 
 
+@contextlib.contextmanager
+def _sfx_db():
+    conn = sqlite3.connect(os.environ.get('MANARAH_DB', str(Path.home() / '.manarah-projects.sqlite')))
+    try:
+        conn.execute('CREATE TABLE IF NOT EXISTS sound_packs (id TEXT PRIMARY KEY, name TEXT NOT NULL, folder TEXT NOT NULL, count INTEGER NOT NULL, updated REAL NOT NULL)')
+        with conn:
+            yield conn
+    finally:
+        conn.close()
+
+
+AUDIO_EXTS = {'.wav', '.mp3', '.m4a', '.ogg', '.flac', '.aac'}
+
+
+def _parse_audio_tags(file_path, root_dir):
+    rel = file_path.relative_to(root_dir)
+    cat = rel.parts[0] if len(rel.parts) > 1 else 'Audio'
+    stem = file_path.stem
+    bpm_m = re.search(r'(\d{2,3})\s*BPM', stem, re.IGNORECASE)
+    key_m = re.search(r'\b([A-G][#b]?(?:min|maj|m)?)\b(?=\s*(?:\(|$|-|\d))', stem)
+    return {
+        'id': f'ext:{abs(hash(str(file_path))) % 10_000_000}',
+        'name': re.sub(r'^99Sounds\s*x\s*Monosounds\s*-\s*', '', stem, flags=re.IGNORECASE).strip(),
+        'category': cat,
+        'bpm': int(bpm_m.group(1)) if bpm_m else None,
+        'key': key_m.group(1) if key_m else None,
+        'sizeKB': round(file_path.stat().st_size / 1024.0, 1),
+        'ext': file_path.suffix.lower(),
+        'path': str(file_path),
+    }
+
+
+def register_sound_pack(folder, name=None):
+    """Register an external WAV/MP3 SFX or Music Loops pack folder into Manarah SQLite."""
+    root = Path(folder).resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError('Sound pack path must be a folder')
+    files = [p for p in root.rglob('*') if p.is_file() and p.suffix.lower() in AUDIO_EXTS]
+    if not files:
+        raise ValueError('No supported audio files (.wav/.mp3/.m4a/.ogg/.flac) found in folder')
+    pack_name = (str(name or '').strip() or root.name)[:100]
+    pack_id = re.sub(r'[^a-z0-9_-]+', '-', pack_name.lower()).strip('-')[:48] or 'custom-pack'
+    with _sfx_db() as conn:
+        conn.execute(
+            'INSERT INTO sound_packs(id,name,folder,count,updated) VALUES(?,?,?,?,?) '
+            'ON CONFLICT(id) DO UPDATE SET name=excluded.name, folder=excluded.folder, count=excluded.count, updated=excluded.updated',
+            (pack_id, pack_name, str(root), len(files), time.time()),
+        )
+    return {'id': pack_id, 'name': pack_name, 'folder': str(root), 'count': len(files)}
+
+
+def list_sound_packs():
+    with _sfx_db() as conn:
+        rows = [
+            {'id': r[0], 'name': r[1], 'folder': r[2], 'count': r[3], 'exists': Path(r[2]).is_dir()}
+            for r in conn.execute('SELECT id,name,folder,count,updated FROM sound_packs ORDER BY updated DESC').fetchall()
+        ]
+    return rows
+
+
+def browse_sound_library(query='', category='all', pack_id='all', limit=120):
+    """Search across built-in Manarah SFX, bundled 99Sounds curated pack, and registered full WAV packs."""
+    q = str(query or '').strip().lower()
+    cat_filter = str(category or 'all').strip().lower()
+    pack_filter = str(pack_id or 'all').strip().lower()
+    items = []
+    categories = {}
+    packs = [{'id': 'builtin', 'name': 'Manarah + 99Sounds Curated', 'count': 0}]
+
+    builtin = ensure_sfx_library()
+    packs[0]['count'] = len(builtin)
+    if pack_filter in ('all', 'builtin'):
+        for row in builtin:
+            c = row.get('category', 'SFX')
+            categories[c] = categories.get(c, 0) + 1
+            if cat_filter != 'all' and c.lower() != cat_filter:
+                continue
+            hay = f"{row['id']} {row['name']} {row.get('nameAr','')} {c} {row.get('pack','')}".lower()
+            if q and q not in hay:
+                continue
+            items.append({**row, 'packId': 'builtin'})
+
+    registered = list_sound_packs()
+    for pk in registered:
+        packs.append({'id': pk['id'], 'name': pk['name'], 'folder': pk['folder'], 'count': pk['count'], 'exists': pk['exists']})
+        if not pk['exists']:
+            continue
+        if pack_filter not in ('all', pk['id'].lower()):
+            continue
+        root = Path(pk['folder'])
+        for f in sorted(root.rglob('*')):
+            if not f.is_file() or f.suffix.lower() not in AUDIO_EXTS:
+                continue
+            info = _parse_audio_tags(f, root)
+            c = info['category']
+            categories[c] = categories.get(c, 0) + 1
+            if cat_filter != 'all' and c.lower() != cat_filter:
+                continue
+            hay = f"{info['name']} {c} {info.get('bpm') or ''} {info.get('key') or ''} {pk['name']}".lower()
+            if q and q not in hay:
+                continue
+            items.append({**info, 'pack': pk['name'], 'packId': pk['id']})
+
+    total = len(items)
+    lim = max(1, min(500, int(limit or 120)))
+    return {
+        'packs': packs,
+        'categories': [{'name': k, 'count': v} for k, v in sorted(categories.items())],
+        'totalMatches': total,
+        'items': items[:lim],
+    }
+
+
 def get_sfx_path(sfx_id, custom_folder=None):
+    # Direct path to any registered/user audio file
+    cand_direct = Path(str(sfx_id))
+    if cand_direct.is_file() and cand_direct.suffix.lower() in AUDIO_EXTS:
+        return str(cand_direct.resolve())
     if custom_folder:
         cf = Path(custom_folder)
         if cf.is_dir():
@@ -320,10 +467,11 @@ def get_sfx_path(sfx_id, custom_folder=None):
                 if cand.is_file():
                     return str(cand)
     ensure_sfx_library()
-    p = sfx_dir() / f'{sfx_id}.wav'
-    if not p.is_file():
-        raise ValueError(f'Unknown SFX: {sfx_id}')
-    return str(p)
+    for sub, ext in ((sfx_dir() / '99sounds', '.mp3'), (sfx_dir() / '99sounds', '.wav'), (sfx_dir(), '.wav'), (sfx_dir(), '.mp3')):
+        p = sub / f'{sfx_id}{ext}'
+        if p.is_file():
+            return str(p)
+    raise ValueError(f'Unknown SFX: {sfx_id}')
 
 
 def apply_auto_sound_design(video_path, events, output, music_bed='ambient_reels_beat', music_volume=0.14, custom_sfx_dir=None, progress=lambda s: None):
