@@ -7,6 +7,7 @@ from providers import eleven_voice,transcribe
 from production import inventory,process_clip,inspect_media,render_motion_project,render_blender,comfy_generate,launch_openmontage,launch_weftcut
 from intelligence import analyze,local_plan,collaborative_plan,reference_profile,render_review
 from mcp_bridge import catalog,tool_call
+from captions import read_srt,save_srt,retime,project_captions
 from character_studio import animate_character,generate_character,validate_image
 from storyboard import draft,produce
 from manarah_workflow import template,preview,prepare,batch,from_script
@@ -23,6 +24,10 @@ def execute(op,d):
         x=probe(d['path']);return {'duration':duration(x),'streams':x['streams']}
     if op=='character_animate':return animate_character(d['reference'],d['expression'],d['audio'],d['output'],d.get('preset','landscape'),d.get('threshold',.035),progress)
     if op=='character_generate':return generate_character(d['reference'],d['workflow'],d['prompt'],d['output'],int(d.get('port',8188)),progress)
+    if op=='captions_read':return read_srt(d['path'])
+    if op=='captions_save':return save_srt(d['cues'],d['output'])
+    if op=='captions_retime':return save_srt(retime(read_srt(d['path']),d['ranges']),d['output'])
+    if op=='captions_project':return project_captions(d['project'],d['output'],d.get('model','small'),d.get('language','ar'),progress)
     if op=='inventory': return extended_inventory()
     if op=='install': return install(d['kind'])
     if op=='eleven_login': return eleven_login()

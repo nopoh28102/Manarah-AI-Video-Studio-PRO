@@ -1,4 +1,4 @@
-# Manarah AI Video Studio PRO — Electron rewrite (1.0.0-alpha.5)
+# Manarah AI Video Studio PRO — Electron rewrite (1.0.0-alpha.6)
 
 Electron + React + TypeScript desktop app. Python headless media workers, SQLite project storage and FFmpeg. Replaces the old Tkinter application; Git history preserves it.
 
@@ -21,3 +21,6 @@ Electron also records job history (interrupted jobs on restart are labeled), sto
 
 ## Character Studio
 Save reusable local profiles with reference, aligned alternate expression and optional voice ID. Render an audio-reactive two-image character shot locally (RMS mouth gate, not phoneme lip-sync) or run a trusted image-conditioned ComfyUI graph with exact `__MANARAH_REFERENCE__` and `__MANARAH_PROMPT__` placeholders. The reference is uploaded only to the local server; the graph's custom nodes must be trusted. Neural character generation is not verified without installed models.
+
+## Captions
+Edit UTF-8 SRT timing and text in the Captions tab. Retime an original SRT through reordered cuts of one source. Multi-source timeline transcription extracts trimmed audio and offsets each cue to final edit; requires faster-whisper in source mode (packaged worker currently excludes it). The retime/roundtrip test is local and does not need a model.
