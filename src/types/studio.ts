@@ -139,6 +139,7 @@ export interface Layer {
   bgColor?: string;
   rtl?: boolean;
   animation?: 'fade' | 'slide-up' | 'pop';
+  provenance?: { id: number; title: string; artist: string; license: string; licenseUrl: string; sourceUrl: string; credit?: string };
   chromaKey?: { enabled: boolean; color: string; similarity: number; blend: number };
   keyframes?: Keyframe[];
   engineMetadata?: EngineMetadata;

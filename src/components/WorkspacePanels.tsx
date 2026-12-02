@@ -35,6 +35,10 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
   const layer = p.project.layers[p.selectedLayer];
   const total = totalTimelineDuration(p.project.clips);
 
+  const [stockQuery,setStockQuery] = useState('');
+  const [stockRows,setStockRows] = useState<any[]>([]);
+  const [stockTime,setStockTime] = useState(0);
+  const [stockChecked,setStockChecked] = useState(false);
   const [visualPlan, setVisualPlan] = useState<any[]>([]);
   const [visualSrt, setVisualSrt] = useState('');
   const [visualDensity, setVisualDensity] = useState(3);
@@ -270,6 +274,21 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
       </div>
 
       <div className="inspector-scroll">
+        {(p.mode === 'motion' || p.mode === 'ai') && (
+          <div className="card-section">
+            <div className="sec-title">{tr('مكتبة المشاهد العلمية والواقعية','Visual Stock Library — Wikimedia Commons')}</div>
+            <p>{tr('البحث يرسل كلمات البحث فقط إلى Wikimedia. افحص المصدر والترخيص قبل إدراج الملف.','Search sends only your query to Wikimedia. Review source and license before importing.')}</p>
+            <input value={stockQuery} placeholder={tr('مثال: brain anatomy','e.g. brain anatomy')} onChange={e=>setStockQuery(e.target.value)}/>
+            <button disabled={p.busy || stockQuery.trim().length<2} onClick={()=>{setStockRows([]);setStockChecked(false);void p.onRunJob('visual_stock_search',{query:stockQuery},(r:any)=>{setStockRows(r.items||[]);p.onMessage((r.items||[]).length+' licensed assets');});}}>{tr('بحث','Search')}</button>
+            <label>{tr('موضع الإدراج بالثواني','Insert time (seconds)')}<input type="number" min={0} max={Math.max(0,total-.3)} step={.1} value={stockTime} onChange={e=>setStockTime(Math.max(0,Math.min(total-.3,+e.target.value||0)))}/></label>
+            {stockRows.length>0 && <label><input type="checkbox" checked={stockChecked} onChange={e=>setStockChecked(e.target.checked)}/>{tr('أتعهد بمراجعة الترخيص ونسب العمل لصاحبه في الفيديو النهائي','I will review license and provide attribution in the final video')}</label>}
+            {stockRows.map(s=><div className="card-section" key={s.id}>
+              <strong>{s.title}</strong><small>{s.mime} · {(s.size/1048576).toFixed(1)} MB · {s.license}</small>
+              <small>{s.artist}</small><input readOnly value={s.sourceUrl} aria-label="Source URL"/>
+              <button disabled={p.busy||!stockChecked||total<=stockTime+.2} onClick={()=>void p.onRunJob('visual_stock_import',{pageId:s.id,start:stockTime,total},(r:any)=>{p.onIngestVisuals(r,false);setStockChecked(false);})}>{tr('تحميل وإضافة إلى الفيديو','Download and insert')}</button>
+            </div>)}
+          </div>
+        )}
         {(p.mode === 'motion' || p.mode === 'ai') && (
           <div className="card-section">
             <div className="sec-title"><Sparkles size={13} /> {tr('الشروحات البصرية الذكية','Auto Visual Explainer')}</div>

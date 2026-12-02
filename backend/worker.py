@@ -62,9 +62,12 @@ def db():
     connection.execute('CREATE TABLE IF NOT EXISTS projects (name TEXT PRIMARY KEY, data TEXT NOT NULL, updated REAL NOT NULL)')
     return connection
 
+from visual_stock import search as stock_search, download as stock_download
 from visual_explainer import plan_project as visual_plan, render_scenes as visual_render
 
 def execute(op,d):
+    if op=='visual_stock_search':return stock_search(d['query'])
+    if op=='visual_stock_import':return stock_download(d['pageId'],d['start'],d['total'],d.get('preset','landscape'),progress)
     if op=='visual_plan':return visual_plan(d['project'],d.get('subtitles'),d.get('density',3),d.get('provider','local-deterministic'),progress)
     if op=='visual_render':return visual_render(d['scenes'],d['total'],d.get('preset','landscape'),progress)
     if op=='probe':

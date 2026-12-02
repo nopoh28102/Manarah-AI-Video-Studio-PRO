@@ -342,10 +342,10 @@ export default function App() {
     if (!scenes.length) return;
     const layers: Layer[] = scenes.map((s: any) => {
       remember({ ...s.media, duration: s.duration });
-      return { id: 'visual-' + crypto.randomUUID(), trackId: 'trk-motion-1', kind: 'motion',
+      return { id: 'visual-' + crypto.randomUUID(), trackId: 'trk-motion-1', kind: s.kind === 'image' ? 'image' : s.kind === 'overlay' ? 'overlay' : 'motion',
         path: s.media.path, label: s.title, start: s.start, duration: s.duration,
         x: fullFrame ? 0 : 0.55, y: fullFrame ? 0 : 0.06, width: fullFrame ? 1 : 0.4,
-        opacity: 1, visible: true, keyframes: [], engineMetadata: s.engineMetadata };
+        opacity: 1, visible: true, keyframes: [], engineMetadata: s.engineMetadata, provenance: s.provenance };
     });
     patchProject({ layers: [...project.layers, ...layers] });
     setSelectedLayer(project.layers.length);

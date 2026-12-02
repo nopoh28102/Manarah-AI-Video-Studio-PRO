@@ -20,3 +20,15 @@ class VisualExplainerTests(unittest.TestCase):
             create.assert_not_called()
     def test_nan(self):
         with self.assertRaises(ValueError): plan_cues([],float('nan'))
+
+    def test_real_render(self):
+        import tempfile, os
+        from pathlib import Path
+        from engine import probe
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ,{'MANARAH_DB':str(Path(d)/'db.sqlite'),'MANARAH_MOTION_RENDERER':'ffmpeg'}):
+            result=render_scenes([{'start':1,'duration':2,'templateId':'scientific-diagram','title':'الذاكرة','items':['الاستقبال','الاحتفاظ']}],5,'draft')
+            s=result['scenes'][0]
+            self.assertTrue(Path(s['output']).is_file())
+            self.assertEqual(s['start'],1)
+            self.assertAlmostEqual(s['duration'],2,delta=.2)
+            self.assertTrue(any(x['codec_type']=='video' for x in probe(s['output'])['streams']))
