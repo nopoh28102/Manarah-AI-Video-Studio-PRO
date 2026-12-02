@@ -34,3 +34,5 @@ Alpha.14: bounded local media stream using file byte ranges, content types and a
 Alpha.20: evidence-based 8-role team uses local Ollama or authenticated CLI; scene-aware periodic samples and optional timestamped ASR on all selected ranges; typed, validated final editing decisions only. Technical render/measure/repair/compare loop retains the better candidate. Mocked agent tests verify orchestration; real CLI and vision/ASR inference remain unverified. No autonomous artistic repair.
 
 Alpha.21: Hunyuan3D GLB generation over local API, Blender mesh turntable render, MuseTalk v1.5 neural lip-sync adapter. Tests exercise simulated HTTP response and GLB validation; actual model inference and Blender rendering require installed hardware/runtime. No automatic skeletal rig or full-body movement.
+
+Alpha.22: real local service preflight and model inventory, explicit selection of providers, no automatic cloud fallback. Windows output registration uses the exact authorized requested output after successful trusted worker completion. Full autonomous engine scheduling, real neural inference, rigging and artistic repair still unverified/not complete.

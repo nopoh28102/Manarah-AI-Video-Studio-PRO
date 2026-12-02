@@ -1,4 +1,4 @@
-# Manarah AI Video Studio PRO — Electron rewrite (1.0.0-alpha.21)
+# Manarah AI Video Studio PRO — Electron rewrite (1.0.0-alpha.22)
 
 Electron + React + TypeScript desktop app. Python headless media workers, SQLite project storage and FFmpeg. Replaces the old Tkinter application; Git history preserves it.
 
@@ -58,3 +58,6 @@ Import now checks FFmpeg/FFprobe availability before opening media and directs m
 
 ## Neural character tools
 Hunyuan3D-2.1 local API at 127.0.0.1:8081 converts selected images to validated GLB mesh files. Blender 4.x renders a mesh turntable into MP4. MuseTalk v1.5 takes an authorized image/video and dialogue audio; select its installed checkout and environment's python.exe. The app stages sanitized relative input names and verifies output video/audio duration. GPU inference/model installs, rigging, full-body motion and actual neural results are not verified in CI. The mesh test uses a simulated local API, not model inference.
+
+## AI production team
+Preflight checks actual local server reachability, installed Ollama model list, CLI presence and isolated speech runtime. No authentication is inferred. Eight specialized roles use Claude/Codex or a local Ollama model. Optional Whisper transcript and sampled scene observations feed a validated plan. Review and apply the plan, then run render + measured repair in Quality. Only typed trim/title/audio/grade changes are executed; no arbitrary generated code. Tests use mock AI responses. Windows output registration now uses the user-approved destination instead of comparing Python and Node path canonicalizations.
