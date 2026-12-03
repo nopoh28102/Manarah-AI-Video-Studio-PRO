@@ -1,4 +1,5 @@
-import json,sys,tempfile,unittest,subprocess
+import json,sys,tempfile,unittest,subprocess,os,time,shutil
+from unittest.mock import patch
 from pathlib import Path
 from unittest.mock import Mock
 from studio_mcp_server import Studio
@@ -33,4 +34,28 @@ class StudioMCPTests(unittest.TestCase):
             self.assertEqual(len(rows),2)
             self.assertEqual(rows[0]['result']['protocolVersion'],'2025-06-18')
             self.assertIn('start_render',[t['name'] for t in rows[1]['result']['tools']])
+    @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'),'FFmpeg required')
+    def test_real_local_render(self):
+        from worker import execute
+        with tempfile.TemporaryDirectory() as root:
+            with patch.dict(os.environ,{'MANARAH_DB':str(Path(root)/'projects.sqlite'),'MANARAH_MCP_ALLOW_PAID':'0'}):
+                s=Studio(execute,Path(root)/'output')
+                plan=s.call('plan_video',{'title':'MCP demo','preset':'draft','scenes':[{'title':'Original motion','seconds':3,'narration':'A local test.'}]})
+                self.assertTrue(plan['preflight']['ready'],plan)
+                job=s.call('start_render',{'plan_id':plan['plan_id'],'approved':True})
+                deadline=time.monotonic()+120
+                while time.monotonic()<deadline:
+                    status=s.call('render_status',{'job_id':job['job_id']})
+                    if status['state']!='running':break
+                    time.sleep(.25)
+                self.assertEqual(status['state'],'completed',status)
+                self.assertTrue(Path(status['output']).is_file())
+                self.assertTrue(Path(status['project']).is_file())
+                self.assertTrue(status['review']['decoded'])
+                self.assertAlmostEqual(status['duration'],3,delta=.2)
+                self.assertTrue(status['studioProjectName'])
+                saved=execute('project_load',{'name':status['studioProjectName']})
+                self.assertTrue(saved['clips'])
+
 if __name__=='__main__':unittest.main()
+
