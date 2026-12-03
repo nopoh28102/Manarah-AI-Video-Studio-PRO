@@ -75,6 +75,27 @@ from motion_compiler import starter as original_starter, plan as original_plan, 
 from creative_preview import preview as creative_preview
 
 def execute(op,d):
+    if op=='pipeline_preflight':
+        from pipeline_preflight import inspect
+        return inspect(d['plan'],d.get('voice',''),d.get('character'),d.get('autoDesign',False),d.get('qualityMode','off'),d.get('qualityCalls',0))
+    if op=='performance_status':
+        from adaptive_performance import policy
+        return policy(d.get('mode','auto'))
+    if op=='virtual_stage_preview':
+        from virtual_stage import render
+        return render(d['scene'],progress)
+    if op=='director_art_direction':
+        from art_direction import apply_plan
+        return apply_plan(d['plan'],d['style'])
+    if op=='ai_connection_doctor':
+        from creative_execution import connection_doctor
+        return connection_doctor(d['provider'],d.get('approved',False))
+    if op=='design_cache_status':
+        from creative_execution import cache_status
+        return cache_status(d.get('clear') is True)
+    if op=='production_finalize':
+        from production_journal import finalize_checkpoint
+        return finalize_checkpoint(d['runId'],d['project'],d['output'],progress)
     if op=='light_matte':
         from light_matte import isolate
         return isolate(d['source'],d['start'],d['end'],d['executable'],d['modelPath'],d.get('background','#102235'),progress)
@@ -111,7 +132,13 @@ def execute(op,d):
         import uuid
         stage=motion_workspace_root()/('voice-design-'+uuid.uuid4().hex);stage.mkdir(parents=True)
         return sd.design_voice(d['description'],d['previewText'],stage,d.get('approved',False))
-    if op=='director_execute':return director_execute(d['plan'],d['output'],d.get('voice',''),bool(d.get('music')),bool(d.get('sfx')),bool(d.get('fullFrame')),d.get('encoder','libx264'),bool(d.get('science')),d.get('scienceProvider','local-deterministic'),progress,d.get('creativeModel',''),d.get('character'),d.get('soundOptions'))
+    if op=='director_execute':
+        from pipeline_preflight import inspect
+        check=inspect(d['plan'],d.get('voice',''),d.get('character'),bool(d.get('executionOptions')),(d.get('qualityOptions') or {}).get('mode','off'),(d.get('qualityOptions') or {}).get('maxCalls',0))
+        if not check['ready']:
+            errors=check['issues']+[f"Scene {s['scene']}: "+', '.join(s['errors']) for s in check['scenes'] if s['errors']]
+            raise ValueError('Production preflight failed: '+'; '.join(errors))
+        return director_execute(d['plan'],d['output'],d.get('voice',''),bool(d.get('music')),bool(d.get('sfx')),bool(d.get('fullFrame')),d.get('encoder','libx264'),bool(d.get('science')),d.get('scienceProvider','local-deterministic'),progress,d.get('creativeModel',''),d.get('character'),d.get('soundOptions'),d.get('executionOptions'),d.get('qualityOptions'))
     if op=='commercial_stock_status':return commercial_stock_status()
     if op=='commercial_stock_search':return commercial_stock_search(d['provider'],d['kind'],d['query'])
     if op=='commercial_stock_import':return commercial_stock_import(d['provider'],d['kind'],d['query'],d['pageId'],d['start'],d['total'],progress)
@@ -269,6 +296,10 @@ def execute(op,d):
     raise ValueError('Unknown operation')
 if __name__=='__main__':
     try:
-        payload=json.load(sys.stdin); value=execute(payload['op'],payload.get('data',{})); print(json.dumps({'ok':True,'value':value},ensure_ascii=False))
+        from adaptive_performance import scope
+        payload=json.load(sys.stdin);data=payload.get('data',{})
+        with scope(data.get('performanceMode','auto')):
+            value=execute(payload['op'],data)
+        print(json.dumps({'ok':True,'value':value},ensure_ascii=False))
     except Exception as e:
         print(json.dumps({'ok':False,'error':str(e)},ensure_ascii=False))

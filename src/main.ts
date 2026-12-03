@@ -94,9 +94,9 @@ const operations = new Set([
   'eleven_voice_library', 'eleven_voice_design', 'eleven_voice_save',
   'render_cache_status',
   'original_motion_starter', 'original_motion_plan', 'original_motion_render',
-  'production_runs', 'production_recover',
+  'production_runs', 'production_recover', 'production_finalize', 'ai_connection_doctor', 'design_cache_status',
   'creative_index', 'creative_index_clear', 'creative_search', 'creative_plan', 'creative_preview', 'creative_apply', 'creative_preferences',
-  'light_track', 'light_matte', 'director_plan_raw', 'director_plan_idea', 'director_blueprint', 'director_execute', 'director_stock_candidates',
+  'light_track', 'light_matte', 'pipeline_preflight', 'performance_status', 'virtual_stage_preview', 'director_art_direction', 'director_plan_raw', 'director_plan_idea', 'director_blueprint', 'director_execute', 'director_stock_candidates',
   'commercial_stock_status', 'commercial_stock_search', 'commercial_stock_import', 'manim_status', 'manim_render', 'scientific_review', 'scientific_review_batch',
   'visual_plan', 'visual_render', 'visual_stock_search', 'visual_stock_import',
   'opus_status', 'opus_catalog', 'opus_suggest', 'opus_render', 'opus_recipe_render',
@@ -289,7 +289,15 @@ function worker(op: string, data: any) {
             v.media = register(v.output);
           }
         }
-        if (op === 'director_execute' && value?.project) {
+        if (op === 'director_execute' && Array.isArray(value?.creativeQuality?.scenes)) {
+          for (const row of value.creativeQuality.scenes) {
+            for (const key of ['before','after']) {
+              const f=row[key];
+              if(f && isManagedMotionPath(f) && existsSync(f)) row[key+'Media']=register(f);
+            }
+          }
+        }
+        if (['director_execute','production_finalize'].includes(op) && value?.project) {
           const pr = value.project;
           const paths = [...(pr.clips||[]).map((c:any)=>c.path), ...(pr.layers||[]).map((l:any)=>l.path), pr.music, pr.subtitles].filter(Boolean);
           value.directorMedia = [];

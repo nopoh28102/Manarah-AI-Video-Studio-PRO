@@ -33,7 +33,7 @@ from intelligence_pro import analyze_reference_style
 import sound_director
 from production_journal import Journal
 
-ROUTES=('auto','motion','manim-2d','manim-network','manim-orbit','opus-title','local-media','stock','original-motion','remotion','blender','mesh-3d','comfy','character-2d','musetalk')
+ROUTES=('auto','motion','manim-2d','manim-network','manim-orbit','opus-title','local-media','stock','original-motion','virtual-stage','remotion','blender','mesh-3d','comfy','character-2d','musetalk')
 KEYS=('PIXABAY_API_KEY','PEXELS_API_KEY','ELEVENLABS_API_KEY')
 @contextmanager
 def scoped_keys(keys,values):
@@ -112,9 +112,11 @@ def plan_raw(project,brief,provider='local-deterministic',density=3,trim=False,t
     elif transcribe:
         notes.append('Complex timeline requires already aligned SRT.')
     else: notes.append('No transcript: no semantic claims inferred from scene timing alone.')
-    scenes=plan_cues(cues,total,density,provider,context=clean(brief,1500))['scenes'] if cues and total>=2 else []
+    from story_intelligence import build_evidence
+    evidence=build_evidence(p,report)
+    scenes=plan_cues(cues,total,density,provider,context=clean(brief,1500),evidence=evidence)['scenes'] if cues and total>=2 else []
     for s in scenes:
-        s.update(route='auto',selected=True)
+        s.update(route=s.get('route','auto'),selected=True)
     return {'mode':'raw','brief':clean(brief,8000),'project':p,'scenes':scenes,'analysis':report,
         'notes':notes,'reviewRequired':True,'total':total,'provider':provider,'therapy':therapy}
 
@@ -173,6 +175,10 @@ def _visual(scene,seconds,preset,stage,progress,keys=None,character=None,audio=N
             {'title':title,'subtitle':'','badge':'','items':items},seconds,preset)
         out=Path(hf['folder'])/'visual.mp4'
         return hyperframes_render_project(hf['folder'],out,progress)
+    if route=='virtual-stage':
+        from virtual_stage import render,validate
+        config=validate({**(scene.get('virtualStage') or {}),'title':title,'preset':preset,'duration':min(seconds,8)})
+        return render(config,progress,hold_to=seconds)
     if route=='original-motion':
         from motion_compiler import starter,render,validate as validate_scene
         if seconds>20:raise ValueError('Original motion scenes support up to 20 seconds; split long narration')
@@ -185,6 +191,9 @@ def _visual(scene,seconds,preset,stage,progress,keys=None,character=None,audio=N
                 for element in design['elements']:
                     for k in element['keyframes']:k['t']*=ratio
                 design=validate_scene(design)
+        elif scene.get('artStyle'):
+            from art_direction import styled_scene
+            design=styled_scene(title,items,preset,seconds,scene['artStyle'],tpl)
         else:design=starter(title,items,preset,seconds)
         return render(design,progress)
     if route=='local-media':
@@ -254,20 +263,20 @@ def _add_sound(p,stage,events,bed,progress):
         length=min(duration(probe(dst)),total-t)
         if length>=.1:p['layers'].append({'kind':'audio','path':str(dst),'start':t,'duration':length,'volume':volume,'trackId':'trk-audio-1'})
 
-def execute(plan,output,voice='',music=False,sfx=False,full_frame=False,encoder='libx264',science=False,science_provider='local-deterministic',progress=lambda s:None,creative_model='',character=None,sound_options=None):
+def execute(plan,output,voice='',music=False,sfx=False,full_frame=False,encoder='libx264',science=False,science_provider='local-deterministic',progress=lambda s:None,creative_model='',character=None,sound_options=None,execution_options=None,quality_options=None):
     keys={k:os.environ.get(k) for k in KEYS}
     stage=root()
     count=sum(1 for s in plan.get('scenes',[]) if isinstance(s,dict) and s.get('selected',True))
     if count>24:raise ValueError('Too many scenes')
-    journal=Journal(stage,plan.get('mode'),count,science,music or sfx)
+    journal=Journal(stage,plan.get('mode'),count,science,music or sfx,design=execution_options is not None)
     try:
         with scoped_keys((),keys):
-            result=_execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_provider,progress,creative_model,character,keys,sound_options,stage,journal)
+            result=_execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_provider,progress,creative_model,character,keys,sound_options,stage,journal,execution_options,quality_options)
         journal.complete();return {**result,'runId':stage.name,'taskGraph':journal.data}
     except Exception as e:
         journal.fail(e);raise
 
-def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_provider,progress,creative_model,character,keys,sound_options,stage,journal):
+def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_provider,progress,creative_model,character,keys,sound_options,stage,journal,execution_options,quality_options):
     output=new_output(output)
     if encoder=='auto':
         from manarah_mastering import encoder_inventory
@@ -278,6 +287,9 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
     if encoder not in ('libx264','h264_qsv','h264_nvenc','h264_amf'):raise ValueError('Unsupported encoder')
     if creative_model:validate_model(creative_model)
     if creative_model and plan.get('therapy',False):raise PermissionError('Cloud image review is disabled for therapy-safe projects')
+    from creative_quality import QualityLoop,settings as quality_settings
+    qopts=quality_settings(quality_options,plan.get('therapy',False),bool(creative_model))
+    quality_loop=QualityLoop(qopts) if qopts else None
     if plan.get('mode') not in ('idea','raw'): raise ValueError('Invalid director mode')
     scenes=[s for s in plan.get('scenes',[]) if s.get('selected',True)]
     if len(scenes)>24: raise ValueError('Too many scenes')
@@ -287,10 +299,34 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
         raise ValueError('Character dialogue routes are available in idea mode only')
     p=migrate_to_v2(plan['project']); preset=p['preset']
     if preset not in EXTENDED_PRESETS: raise ValueError('Invalid preset')
+    from adaptive_performance import preflight
+    performance=preflight(plan,output,stage)
+    journal.data['performance']=performance;journal.flush()
+    progress('Performance: '+performance['effective']+' / '+str(performance['cpuThreads'])+' FFmpeg threads')
+    for s in scenes:
+        if s.get('route')=='virtual-stage':
+            from virtual_stage import validate
+            from engine import tool
+            validate({**(s.get('virtualStage') or {}),'title':s['title'],'preset':preset,'duration':s['duration']})
+            tool('blender')
+            # Voice is an independent audio layer; longer speech can extend the static tail, not truncate.
     sound_opts=sound_director.settings(sound_options if music or sfx else None)
     if sound_opts['mode']!='local' and (music or sfx):
         if plan.get('therapy',False) and sound_opts['mode']=='video':raise ValueError('Do not upload therapy footage; use local or prompt-only sound design')
         sound_director.preflight(p,sound_opts,music,sfx)
+    execution_report={'calls':0,'reused':0,'completed':0}
+    if execution_options is not None:
+        if not scenes:raise ValueError('Select scenes before approving external design')
+        for s in scenes:
+            if s.get('route','auto') not in ROUTES:raise ValueError('Unknown scene route')
+            seconds=s.get('duration')
+            if isinstance(seconds,bool) or not isinstance(seconds,(float,int)) or not math.isfinite(seconds) or not 2<=seconds<=15:raise ValueError('Invalid scene duration')
+        from creative_execution import prepare
+        journal.begin('design')
+        plan,execution_report=prepare(plan,execution_options,progress)
+        scenes=[s for s in plan['scenes'] if s.get('selected',True)]
+        journal.data['designExecution']=execution_report
+        journal.finish('design')
     decisions=[]; events=[]; cues=[]; notes=[]
     def log(stage_name,**data):
         decisions.append({'stage':stage_name,**data})
@@ -321,8 +357,14 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
         selected_character=s.get('cast') or character or {}
         if not isinstance(selected_character,dict):raise ValueError('Invalid cast selection')
         scene_voice=s.get('voiceId') or (selected_character.get('voiceProfile') if s.get('route') in ('character-2d','musetalk') else '') or voice
-        if scene_voice and not re.fullmatch(r'[A-Za-z0-9_-]{1,80}',scene_voice):raise ValueError('Invalid voice ID')
-        if plan['mode']=='idea' and scene_voice and narration and not (s.get('audio') and s.get('route') in ('character-2d','musetalk')):
+        if scene_voice and not s.get('audio') and not re.fullmatch(r'[A-Za-z0-9_-]{1,80}',scene_voice):raise ValueError('Invalid voice ID')
+        if plan['mode']=='idea' and s.get('audio'):
+            audio=Path(s['audio']).resolve(strict=True)
+            info=probe(audio)
+            if not any(t.get('codec_type')=='audio' for t in info['streams']):raise ValueError('Select an actual audio recording')
+            seconds=max(seconds,duration(info)+.15)
+            log('narration',scene=i,source='user-audio',duration=duration(info))
+        elif plan['mode']=='idea' and scene_voice and narration:
             if not re.fullmatch(r'[A-Za-z0-9_-]{1,80}',scene_voice): raise ValueError('Invalid voice ID')
             from providers import eleven_voice
             from advanced import eleven_cli_voice
@@ -330,12 +372,11 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
             with scoped_keys(('ELEVENLABS_API_KEY',),keys):
                 (eleven_voice if os.environ.get('ELEVENLABS_API_KEY') else eleven_cli_voice)(narration,scene_voice,audio)
             seconds=max(seconds,duration(probe(audio))+.15)
-            if seconds>60: raise ValueError('Narration exceeds 60 seconds; shorten the scene')
+            log('narration',scene=i,source='elevenlabs',duration=duration(probe(audio)))
         requested=s.get('route','auto')
-        if plan['mode']=='idea' and not audio and requested in ('character-2d','musetalk') and s.get('audio'):
-            audio=Path(s['audio']).resolve(strict=True)
-            seconds=max(seconds,duration(probe(audio))+.15)
-            if seconds>60:raise ValueError('Dialogue audio exceeds scene limit')
+        if seconds>60:raise ValueError('Narration exceeds 60 seconds; shorten the scene')
+        if requested=='virtual-stage' and seconds>20:raise ValueError('3D scene voice exceeds 20 seconds; shorten or split narration')
+        if requested=='original-motion' and seconds>20:raise ValueError('Original motion voice exceeds 20 seconds; shorten or split narration')
         try:
             v=_visual(s,seconds,preset,stage,progress,keys,selected_character,audio)
         except Exception as e:
@@ -353,6 +394,9 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
                     log('scene-comparison',scene=i,**rating)
                     if rating['choice']=='after':v=alt
             except Exception as exc:log('scene-comparison',scene=i,choice='before',reason=type(exc).__name__,humanApprovalRequired=True)
+        if quality_loop and requested=='original-motion':
+            v=quality_loop.review(i,v,s.get('artStyle',''),progress)
+            journal.data['creativeQuality']=quality_loop.summary();journal.flush()
         actual=float(v['duration'])
         if not math.isfinite(actual) or actual<.15: raise RuntimeError('Invalid generated duration')
         # For idea, image and short stock assets are supporting overlays over a full-length original motion base.
@@ -382,7 +426,7 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
         elif renderer in ('manim','manim-deterministic-motion'):sound,volume='ding_highlight',.08
         else:sound,volume='pop_soft',.10
         events.append((start,sound,volume,clean(s.get('sfxPrompt'),500)))
-        log('scene',scene=i,requested=requested,renderer=v.get('renderer','motion'),start=start,duration=min(actual,seconds),cast=clean(selected_character.get('name'),80) if requested in ('character-2d','musetalk') else '',shot=s.get('shot','medium') if requested=='character-2d' else '')
+        log('scene',scene=i,requested=requested,renderer=v.get('renderer','motion'),start=start,duration=min(actual,seconds),cast=clean(selected_character.get('name'),80) if requested in ('character-2d','musetalk') else '',shot=s.get('shot','medium') if requested=='character-2d' else (s.get('virtualStage',{}).get('shot','wide') if requested=='virtual-stage' else ''),animatedSeconds=v.get('animatedSeconds'))
         journal.checkpoint(p,cues if plan['mode']=='idea' else None)
         journal.finish(task)
     journal.begin('captions')
@@ -421,5 +465,5 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
     log('quality',repair=r.get('repair'),issues=r.get('issuesDetected'),humanApprovalRequired=True)
     (stage/'project.json').write_text(json.dumps(p,ensure_ascii=False,indent=2),encoding='utf-8')
     journal.checkpoint(p);journal.finish('render')
-    return {**r,'project':p,'directorLog':decisions,'reviewRequired':True,'manifest':str(stage/'director.json'),
+    return {**r,'project':p,'directorLog':decisions,'artDirection':plan.get('artDirection'),'performance':performance,'creativeQuality':quality_loop.summary() if quality_loop else None,'designExecution':execution_report,'reviewRequired':True,'manifest':str(stage/'director.json'),
       'notes':['Scientific and artistic judgment remains human-reviewed. Final audio repair can differ from editable project.']}

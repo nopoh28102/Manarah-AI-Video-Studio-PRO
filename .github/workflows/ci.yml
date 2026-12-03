@@ -14,6 +14,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: choco install ffmpeg -y --no-progress
+      - run: python -m compileall -q backend
       - run: python -m unittest discover -s backend -v
       - run: python -m pip install pyinstaller==6.11.1
       - run: python -m PyInstaller --noconfirm --onedir --console --name worker --distpath backend-bin-temp --paths backend --exclude-module faster_whisper backend/worker.py
@@ -32,6 +33,11 @@ jobs:
           if (!$result.ok) { throw $result.error }
           $tpl = '{"op":"motion_templates","data":{}}' | & ./backend-bin/worker.exe | ConvertFrom-Json
           if (!$tpl.ok -or $tpl.value.Count -lt 16) { throw 'Motion templates check failed' }
+          $plan = '{"op":"director_plan_idea","data":{"brief":"Smoke test","preset":"draft"}}' | & ./backend-bin/worker.exe | ConvertFrom-Json
+          if (!$plan.ok) { throw $plan.error }
+          $check = @{op='pipeline_preflight';data=@{plan=$plan.value}} | ConvertTo-Json -Depth 40 -Compress
+          $result = $check | & ./backend-bin/worker.exe | ConvertFrom-Json
+          if (!$result.ok -or !$result.value.ready) { throw 'Packaged production preflight failed' }
       - name: Validate prerequisite installer syntax
         shell: pwsh
         run: |
@@ -61,6 +67,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
+      - run: python -m compileall -q backend
       - run: python -m unittest discover -s backend -v
 
   manim:
@@ -95,3 +102,33 @@ jobs:
         run: python -m unittest discover -s backend -p test_light_matte.py -v
         env:
           MANARAH_U2NETP_TEST_MODEL: ${{ runner.temp }}/u2netp.onnx
+
+  production-samples:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
+      - name: Render offline production integration samples
+        run: python backend/production_benchmarks.py production-samples
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Manarah-Production-Integration-Samples
+          path: production-samples/
+          if-no-files-found: error
+
+  virtual-stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg blender
+      - name: Real Blender CPU stage integrated with Director
+        run: python -m unittest discover -s backend -p test_virtual_stage.py -v
+        env:
+          MANARAH_TEST_BLENDER_STAGE: '1'

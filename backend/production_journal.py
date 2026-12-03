@@ -18,9 +18,10 @@ def atomic(path,data):
     finally:tmp.unlink(missing_ok=True)
 
 class Journal:
-    def __init__(self,stage,mode,count,science,sound):
+    def __init__(self,stage,mode,count,science,sound,design=False):
         self.stage=Path(stage)
-        tasks=[{'id':'evidence','dependsOn':[],'status':'pending' if science and count else 'skipped'}]
+        tasks=[{'id':'design','dependsOn':[],'status':'pending'}] if design else []
+        tasks.append({'id':'evidence','dependsOn':['design'] if design else [],'status':'pending' if science and count else 'skipped'})
         previous='evidence'
         for i in range(count):
             ident=f'scene:{i+1}'
@@ -96,3 +97,28 @@ def recover(run_id):
     project=migrate_to_v2(json.loads(path.read_text(encoding='utf-8')))
     if not project['clips']:raise ValueError('No recoverable video')
     return {'project':project,'runId':run_id,'status':data['status'],'note':'Partial timeline may need additional scenes, sound or render. No paid tasks were repeated.'}
+
+
+def finalize_checkpoint(run_id,project,output,progress=lambda s:None):
+    """Resume only final local render once every upstream stage is completed.
+    The caller must reauthorize recovered media through the existing native file flow.
+    Never rerun a cloud task or generate missing audio."""
+    from pro_engines import self_improve_quality_loop
+    saved=recover(run_id)
+    if saved['project']!=project:raise ValueError('Checkpoint changed; recover original snapshot')
+    folder=motion_workspace_root().resolve()/run_id;state=_load(folder)
+    tasks=state['tasks']
+    if not tasks or tasks[-1]['id']!='render' or any(t['status'] not in ('completed','review_required','skipped') for t in tasks[:-1]):
+        raise ValueError('Upstream tasks incomplete; recover editable project instead')
+    if tasks[-1]['status'] not in ('pending','running','failed'):raise ValueError('Final render is already complete')
+    from production import new_output
+    out=new_output(output)
+    tasks[-1]['status']='running';tasks[-1].pop('errorType',None);state['status']='running';state['updated']=time.time();atomic(folder/'tasks.json',state)
+    try:
+        result=self_improve_quality_loop(saved['project'],out,'youtube',1,'libx264',progress)
+        tasks[-1]['status']='completed';state['status']='completed'
+        return {**result,'project':saved['project'],'runId':run_id,'taskGraph':state,'reviewRequired':True,'resumedLocalRender':True}
+    except Exception as e:
+        tasks[-1]['status']='failed';tasks[-1]['errorType']=type(e).__name__;state['status']='failed';raise
+    finally:
+        state['updated']=time.time();atomic(folder/'tasks.json',state)
