@@ -70,7 +70,14 @@ from scientific_review import review as scientific_review, review_batch as scien
 from visual_stock import search as stock_search, download as stock_download
 from visual_explainer import plan_project as visual_plan, render_scenes as visual_render
 
+from creative_core import index_video,search_index,plan_edit,apply_edit,preferences
+
 def execute(op,d):
+    if op=='creative_index':return index_video(d['project'],d.get('model',''),d.get('therapy',True),progress)
+    if op=='creative_search':return {'matches':search_index(d['index'],d['query'])}
+    if op=='creative_plan':return plan_edit(d['project'],d['request'],d.get('provider','local-deterministic'),d.get('model',''),d.get('therapy',True),d.get('index'))
+    if op=='creative_apply':return apply_edit(d['project'],d['plan'],d.get('approved',False))
+    if op=='creative_preferences':return preferences(d['projectId'],d.get('clear',False))
     if op=='director_stock_candidates':return director_stock_candidates(d['provider'],d['kind'],d['query'])
     if op=='director_plan_raw':return director_raw(d['project'],d.get('brief',''),d.get('provider','local-deterministic'),d.get('density',3),bool(d.get('trim')),bool(d.get('transcribe')),bool(d.get('therapy',True)),d.get('vision',''),progress,d.get('executable',''),d.get('reference',''))
     if op=='director_plan_idea':return director_idea(d['brief'],d.get('preset','landscape'),d.get('provider','local-deterministic'),progress)

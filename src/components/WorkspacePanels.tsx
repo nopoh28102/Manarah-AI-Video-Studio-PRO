@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import CreativeWorkspace from './CreativeWorkspace';
 import {
   Sparkles, Wand2, Play, Cpu, Sliders, ShieldCheck, Palette, Volume2,
   UserCircle2, Captions, Scissors, HardDrive, RefreshCw, CheckCircle2, AlertTriangle,
@@ -22,6 +23,8 @@ interface WorkspacePanelsProps {
   onRunJob: <T = any>(op: string, data: any, onDone?: (r: T) => void) => Promise<T | undefined>;
   onIngestRendered: (r: any, label?: string) => void;
   onDirectorResult: (r: any) => void;
+  onCreativeApply: (project: ProjectV2) => void;
+  onCreativeSeek: (time: number) => void;
   onIngestAudio: (r: any) => void;
   onIngestVisuals: (r: any, fullFrame: boolean) => void;
   onSetMotionHtml: (html: string) => void;
@@ -325,6 +328,7 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
       </div>
 
       <div className="inspector-scroll">
+        {p.mode==='ai' && <CreativeWorkspace project={p.project} lang={p.lang} busy={p.busy} onRunJob={p.onRunJob} onApply={p.onCreativeApply} onSeek={p.onCreativeSeek}/> }
         {p.mode==='ai' && <div className="card-section">
           <div className="sec-title"><Sparkles size={15}/> {tr('المخرج التنفيذي الذكي','AI Executive Director')}</div>
           <p>{tr('خطة واحدة قابلة للمراجعة ثم تنفيذ ورندر المشروع.','One reviewable plan, then execute and render the editable project.')}</p>

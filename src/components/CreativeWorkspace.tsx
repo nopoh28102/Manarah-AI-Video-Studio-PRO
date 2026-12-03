@@ -1,0 +1,36 @@
+import React,{useState} from 'react';
+import type {ProjectV2,Lang} from '../types/studio';
+type Props={project:ProjectV2;lang:Lang;busy:boolean;onRunJob:<T=any>(op:string,data:any,onDone?:(r:T)=>void)=>Promise<T|undefined>;onApply:(p:ProjectV2)=>void;onSeek:(t:number)=>void};
+export default function CreativeWorkspace(p:Props){
+ const tr=(a:string,e:string)=>p.lang==='ar'?a:e;
+ const [request,setRequest]=useState(''),[provider,setProvider]=useState('local-deterministic'),[model,setModel]=useState('');
+ const [therapy,setTherapy]=useState(true),[index,setIndex]=useState<any>(null),[indexKey,setIndexKey]=useState('');
+ const [query,setQuery]=useState(''),[matches,setMatches]=useState<any[]>([]),[plan,setPlan]=useState<any>(null),[planKey,setPlanKey]=useState('');
+ const [profile,setProfile]=useState<any>(null);
+ const key=JSON.stringify(p.project);
+ const current=indexKey===key?index:null;
+ const valid=plan&&planKey===key;
+ const reset=()=>setPlan(null);
+ return <div className="card-section">
+ <div className="sec-title">{tr('استوديو منارة 3 — المونتاج بالمحادثة','Manarah 3 — Conversational Editing')}</div>
+ <small>{tr('تغييرات حقيقية قابلة للتراجع، دون تعديل الملفات الأصلية.','Real undoable edits; original files remain unchanged.')}</small>
+ <label>{tr('المحرك','Provider')}<select disabled={p.busy} value={provider} onChange={e=>{setProvider(e.target.value);reset();}}><option value="local-deterministic">{tr('قواعد محلية','Offline commands')}</option><option value="ollama">Ollama</option><option value="codex">Codex</option><option value="claude">Claude</option><option value="antigravity">Antigravity</option></select></label>
+ {provider==='ollama'&&<input value={model} disabled={p.busy} onChange={e=>{setModel(e.target.value);reset();}} placeholder="Local Ollama model"/>}
+ <label className="check-row"><input type="checkbox" checked={therapy} disabled={p.busy} onChange={e=>{setTherapy(e.target.checked);reset();setIndex(null);}}/>{tr('حماية التوقيت العلاجي','Protect therapeutic timing')}</label>
+ <button disabled={p.busy||!p.project.clips.length} onClick={()=>{setMatches([]);void p.onRunJob('creative_index',{project:p.project,therapy},(r:any)=>{setIndex(r);setIndexKey(key);});}}>{tr('فهرسة الفيديو محلياً','Index video locally')}</button>
+ {current&&<><small>{current.entries.length} {tr('عنصر زمني (لقطات، صمت، ترجمة)','temporal entries (shots, silence, captions)')}</small>
+ <input value={query} onChange={e=>setQuery(e.target.value)} placeholder={tr('ابحث في محتوى الفيديو','Search video content')}/>
+ <button disabled={p.busy||!query.trim()} onClick={()=>void p.onRunJob('creative_search',{index:current,query},(r:any)=>setMatches(r.matches))}>{tr('بحث','Search')}</button>
+ {matches.map((r,i)=><button key={i} disabled={p.busy} onClick={()=>p.onSeek(r.start)}>{r.start.toFixed(1)}s · {r.kind} · {r.text}</button>)}</>}
+ {index&&!current&&<small>{tr('تغير المشروع؛ أعد الفهرسة','Project changed; rebuild index')}</small>}
+ <textarea value={request} maxLength={1500} disabled={p.busy} onChange={e=>{setRequest(e.target.value);reset();}} placeholder={tr('مثال: اجعل الألوان سينمائية، عمودي، مستوى الموسيقى 10%، قسم 12.5','e.g. cinematic, vertical, music gain 10%, split 12.5')}/>
+ {provider!=='local-deterministic'&&provider!=='ollama'&&<small>{tr('يُرسل الطلب ومقتطفات مطابقة فقط إلى المحرك المختار؛ لا تستخدم بيانات حساسة.','Sends request and matching excerpts to selected provider; no sensitive data.')}</small>}
+ <button disabled={p.busy||!request.trim()||(provider==='ollama'&&!model.trim())} onClick={()=>{if(!['ollama','local-deterministic'].includes(provider)&&!confirm('Send this edit request and matching transcript excerpts to the selected external agent?'))return;setPlan(null);void p.onRunJob('creative_plan',{project:p.project,request,provider,model,therapy,index:current||undefined},(r:any)=>{setPlan(r);setPlanKey(key);});}}>{tr('اقتراح التعديلات','Propose edits')}</button>
+ {plan&&<div className="mini-card"><small>{plan.beforeDuration.toFixed(2)}s → {plan.afterDuration.toFixed(2)}s</small>
+ {plan.commands.map((c:any,i:number)=><pre key={i} style={{whiteSpace:'pre-wrap'}}>{JSON.stringify(c,null,2)}</pre>)}
+ <button disabled={p.busy||!valid} onClick={()=>{if(confirm(tr('تطبيق التعديلات المحددة؟ يمكنك التراجع.','Apply these edits? Undo is available.')))void p.onRunJob('creative_apply',{project:p.project,plan,approved:true},(r:any)=>{p.onApply(r.project);setPlan(null);setProfile(null);});}}>{tr('اعتماد وتطبيق','Approve & apply')}</button>
+ {!valid&&<small>{tr('الخطة قديمة؛ أعد التخطيط','Stale plan; re-plan')}</small>}</div>}
+ <button disabled={p.busy} onClick={()=>void p.onRunJob('creative_preferences',{projectId:p.project.id},setProfile)}>{tr('ذاكرة التفضيلات المقبولة','Accepted edit preferences')}</button>
+ {profile&&<><pre style={{whiteSpace:'pre-wrap'}}>{JSON.stringify(profile,null,2)}</pre><button disabled={p.busy} onClick={()=>{if(confirm('Clear this project edit preference history?'))void p.onRunJob('creative_preferences',{projectId:p.project.id,clear:true},setProfile);}}>{tr('مسح الذاكرة','Clear memory')}</button></>}
+ </div>;
+}

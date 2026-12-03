@@ -570,6 +570,8 @@ export default function App() {
               onIngestRendered={handleIngestRendered}
                onIngestVisuals={handleIngestVisuals}
                onDirectorResult={handleDirectorResult}
+               onCreativeApply={next=>{commitProject(next);setSelectedClip(0);setSelectedLayer(-1);setPlaying(false);setPlayhead(0);setMonitorMode('live');message('Creative edit applied — Undo available');}}
+               onCreativeSeek={time=>{setPlaying(false);setPlayhead(time);setMonitorMode('live');}}
                onIngestAudio={handleIngestAudio}
               onSetMotionHtml={(html) => { setMotionHtml(html); setMonitorMode('motion'); }}
               onLoadProject={(pr, nm) => { setProject(pr); if (nm) setProjectName(nm); }}

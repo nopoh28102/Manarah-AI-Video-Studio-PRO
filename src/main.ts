@@ -92,6 +92,7 @@ const operations = new Set([
   'sfx_catalog', 'sfx_pack_register', 'sfx_pack_list', 'sfx_browse', 'auto_sfx',
   'viral_catalog', 'viral_scene_html', 'viral_reel_assemble',
   'eleven_voice_library', 'eleven_voice_design', 'eleven_voice_save',
+  'creative_index', 'creative_search', 'creative_plan', 'creative_apply', 'creative_preferences',
   'director_plan_raw', 'director_plan_idea', 'director_blueprint', 'director_execute', 'director_stock_candidates',
   'commercial_stock_status', 'commercial_stock_search', 'commercial_stock_import', 'manim_status', 'manim_render', 'scientific_review', 'scientific_review_batch',
   'visual_plan', 'visual_render', 'visual_stock_search', 'visual_stock_import',
