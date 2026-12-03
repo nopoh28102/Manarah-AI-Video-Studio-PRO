@@ -301,7 +301,7 @@ def run_12_agent_studio(brief, provider='local-deterministic', model='', project
                 '"blueprint":{"title":"...","preset":"landscape","colorGrade":{"enabled":true,"contrast":1.06,"saturation":1.08,"temperature":0.04,"vignette":0.15},'
                 '"audioMaster":{"platformPreset":"youtube","targetLufs":-14,"truePeak":-1,"ducking":true},'
                 '"scenes":[{"id":"scene-1","title":"...","subtitle":"...","badge":"...","templateId":"one of ' + ','.join(tpl_ids[:8]) + '",'
-                '"items":["...","..."],"narration":"short Arabic narration","seconds":5,"transition":"dissolve","route":"auto|motion|original-motion|manim-2d|manim-network|manim-orbit|opus-title","sfxPrompt":"optional original sound description"}]}}'
+                '"items":["...","..."],"narration":"short Arabic narration","seconds":5,"transition":"dissolve","route":"auto|motion|original-motion|virtual-stage|manim-2d|manim-network|manim-orbit|opus-title","sfxPrompt":"optional original sound description"}]}}'
                 if is_final else
                 '{"decisions":[{"role":"...","notes":"concise actionable decision"}]}'
             )
@@ -371,7 +371,7 @@ def _validate_blueprint(bp):
             'items': [str(x)[:100] for x in (s.get('items') or [])[:4]],
             'narration': str(s.get('narration', ''))[:600],
             'seconds': secs,
-            'route':s.get('route') if s.get('route') in ('auto','motion','original-motion','manim-2d','manim-network','manim-orbit','opus-title') else 'auto',
+            'route':s.get('route') if s.get('route') in ('auto','motion','original-motion','virtual-stage','manim-2d','manim-network','manim-orbit','opus-title') else 'auto',
             'sfxPrompt':str(s.get('sfxPrompt') or '')[:500],
             'transition': s.get('transition', 'dissolve') if s.get('transition') in ('none', 'fade', 'dissolve', 'slideleft', 'slideright', 'wipeleft', 'fadeblack') else 'dissolve',
         })

@@ -111,3 +111,17 @@ jobs:
           name: Manarah-Production-Integration-Samples
           path: production-samples/
           if-no-files-found: error
+
+  virtual-stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg blender
+      - name: Real Blender CPU stage integrated with Director
+        run: python -m unittest discover -s backend -p test_virtual_stage.py -v
+        env:
+          MANARAH_TEST_BLENDER_STAGE: '1'

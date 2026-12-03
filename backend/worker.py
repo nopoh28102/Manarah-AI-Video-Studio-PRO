@@ -75,6 +75,12 @@ from motion_compiler import starter as original_starter, plan as original_plan, 
 from creative_preview import preview as creative_preview
 
 def execute(op,d):
+    if op=='performance_status':
+        from adaptive_performance import policy
+        return policy(d.get('mode','auto'))
+    if op=='virtual_stage_preview':
+        from virtual_stage import render
+        return render(d['scene'],progress)
     if op=='director_art_direction':
         from art_direction import apply_plan
         return apply_plan(d['plan'],d['style'])
@@ -281,6 +287,10 @@ def execute(op,d):
     raise ValueError('Unknown operation')
 if __name__=='__main__':
     try:
-        payload=json.load(sys.stdin); value=execute(payload['op'],payload.get('data',{})); print(json.dumps({'ok':True,'value':value},ensure_ascii=False))
+        from adaptive_performance import scope
+        payload=json.load(sys.stdin);data=payload.get('data',{})
+        with scope(data.get('performanceMode','auto')):
+            value=execute(payload['op'],data)
+        print(json.dumps({'ok':True,'value':value},ensure_ascii=False))
     except Exception as e:
         print(json.dumps({'ok':False,'error':str(e)},ensure_ascii=False))

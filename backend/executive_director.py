@@ -33,7 +33,7 @@ from intelligence_pro import analyze_reference_style
 import sound_director
 from production_journal import Journal
 
-ROUTES=('auto','motion','manim-2d','manim-network','manim-orbit','opus-title','local-media','stock','original-motion','remotion','blender','mesh-3d','comfy','character-2d','musetalk')
+ROUTES=('auto','motion','manim-2d','manim-network','manim-orbit','opus-title','local-media','stock','original-motion','virtual-stage','remotion','blender','mesh-3d','comfy','character-2d','musetalk')
 KEYS=('PIXABAY_API_KEY','PEXELS_API_KEY','ELEVENLABS_API_KEY')
 @contextmanager
 def scoped_keys(keys,values):
@@ -175,6 +175,10 @@ def _visual(scene,seconds,preset,stage,progress,keys=None,character=None,audio=N
             {'title':title,'subtitle':'','badge':'','items':items},seconds,preset)
         out=Path(hf['folder'])/'visual.mp4'
         return hyperframes_render_project(hf['folder'],out,progress)
+    if route=='virtual-stage':
+        from virtual_stage import render,validate
+        config=validate({**(scene.get('virtualStage') or {}),'title':title,'preset':preset,'duration':seconds})
+        return render(config,progress)
     if route=='original-motion':
         from motion_compiler import starter,render,validate as validate_scene
         if seconds>20:raise ValueError('Original motion scenes support up to 20 seconds; split long narration')
@@ -295,6 +299,17 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
         raise ValueError('Character dialogue routes are available in idea mode only')
     p=migrate_to_v2(plan['project']); preset=p['preset']
     if preset not in EXTENDED_PRESETS: raise ValueError('Invalid preset')
+    from adaptive_performance import preflight
+    performance=preflight(plan,output,stage)
+    journal.data['performance']=performance;journal.flush()
+    progress('Performance: '+performance['effective']+' / '+str(performance['cpuThreads'])+' FFmpeg threads')
+    for s in scenes:
+        if s.get('route')=='virtual-stage':
+            from virtual_stage import validate
+            from engine import tool
+            validate({**(s.get('virtualStage') or {}),'title':s['title'],'preset':preset,'duration':s['duration']})
+            tool('blender')
+            if voice or s.get('voiceId'):raise ValueError('Virtual stage is limited to 8 seconds; use manually timed narration in the editor')
     sound_opts=sound_director.settings(sound_options if music or sfx else None)
     if sound_opts['mode']!='local' and (music or sfx):
         if plan.get('therapy',False) and sound_opts['mode']=='video':raise ValueError('Do not upload therapy footage; use local or prompt-only sound design')
@@ -445,5 +460,5 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
     log('quality',repair=r.get('repair'),issues=r.get('issuesDetected'),humanApprovalRequired=True)
     (stage/'project.json').write_text(json.dumps(p,ensure_ascii=False,indent=2),encoding='utf-8')
     journal.checkpoint(p);journal.finish('render')
-    return {**r,'project':p,'directorLog':decisions,'artDirection':plan.get('artDirection'),'creativeQuality':quality_loop.summary() if quality_loop else None,'designExecution':execution_report,'reviewRequired':True,'manifest':str(stage/'director.json'),
+    return {**r,'project':p,'directorLog':decisions,'artDirection':plan.get('artDirection'),'performance':performance,'creativeQuality':quality_loop.summary() if quality_loop else None,'designExecution':execution_report,'reviewRequired':True,'manifest':str(stage/'director.json'),
       'notes':['Scientific and artistic judgment remains human-reviewed. Final audio repair can differ from editable project.']}

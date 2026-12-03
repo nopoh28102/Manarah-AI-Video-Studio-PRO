@@ -96,7 +96,7 @@ const operations = new Set([
   'original_motion_starter', 'original_motion_plan', 'original_motion_render',
   'production_runs', 'production_recover', 'production_finalize', 'ai_connection_doctor', 'design_cache_status',
   'creative_index', 'creative_index_clear', 'creative_search', 'creative_plan', 'creative_preview', 'creative_apply', 'creative_preferences',
-  'light_track', 'light_matte', 'director_art_direction', 'director_plan_raw', 'director_plan_idea', 'director_blueprint', 'director_execute', 'director_stock_candidates',
+  'light_track', 'light_matte', 'performance_status', 'virtual_stage_preview', 'director_art_direction', 'director_plan_raw', 'director_plan_idea', 'director_blueprint', 'director_execute', 'director_stock_candidates',
   'commercial_stock_status', 'commercial_stock_search', 'commercial_stock_import', 'manim_status', 'manim_render', 'scientific_review', 'scientific_review_batch',
   'visual_plan', 'visual_render', 'visual_stock_search', 'visual_stock_import',
   'opus_status', 'opus_catalog', 'opus_suggest', 'opus_render', 'opus_recipe_render',

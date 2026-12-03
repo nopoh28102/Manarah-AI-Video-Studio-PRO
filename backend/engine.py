@@ -90,7 +90,8 @@ def validate(project):
     return normalized
 
 def ff(args, cwd=None):
-    return run([tool('ffmpeg'),'-hide_banner','-nostdin','-y','-loglevel','error','-filter_threads','2','-filter_complex_threads','2',*args],cwd)
+    from adaptive_performance import ffmpeg_args
+    return run([tool('ffmpeg'),'-hide_banner','-nostdin','-y','-loglevel','error',*ffmpeg_args(args)],cwd)
 
 def silence(path, threshold=-35, minimum=.65):
     if not -80<=threshold<=0 or not .1<=minimum<=30: raise ValueError('Invalid silence settings')
