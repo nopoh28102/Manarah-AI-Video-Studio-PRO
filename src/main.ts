@@ -92,7 +92,7 @@ const operations = new Set([
   'sfx_catalog', 'sfx_pack_register', 'sfx_pack_list', 'sfx_browse', 'auto_sfx',
   'viral_catalog', 'viral_scene_html', 'viral_reel_assemble',
   'eleven_voice_library', 'eleven_voice_design', 'eleven_voice_save',
-  'render_cache_status',
+  'render_cache_status', 'gpu_compositor_status',
   'original_motion_starter', 'original_motion_plan', 'original_motion_render',
   'production_runs', 'production_recover',
   'creative_index', 'creative_index_clear', 'creative_search', 'creative_plan', 'creative_preview', 'creative_apply', 'creative_preferences',

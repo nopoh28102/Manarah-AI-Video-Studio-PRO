@@ -95,3 +95,16 @@ jobs:
         run: python -m unittest discover -s backend -p test_light_matte.py -v
         env:
           MANARAH_U2NETP_TEST_MODEL: ${{ runner.temp }}/u2netp.onnx
+
+  opencl-reference:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg pocl-opencl-icd
+      - name: Real OpenCL filter test on CPU reference device (not a hardware GPU benchmark)
+        run: python -m unittest discover -s backend -p test_gpu_compositor.py -v
+        env:
+          MANARAH_OPENCL_TEST: '1'

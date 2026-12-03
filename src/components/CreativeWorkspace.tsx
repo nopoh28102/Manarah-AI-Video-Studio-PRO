@@ -9,6 +9,7 @@ export default function CreativeWorkspace(p:Props){
  const [vision,setVision]=useState('');
  const [profile,setProfile]=useState<any>(null);
  const [cache,setCache]=useState<any>(null);
+ const [gpu,setGpu]=useState<any>(null);
  const [comparison,setComparison]=useState<any>(null);
  const key=JSON.stringify(p.project);
  const current=indexKey===key?index:null;
@@ -18,6 +19,9 @@ export default function CreativeWorkspace(p:Props){
  <div className="sec-title">{tr('استوديو منارة 3 — المونتاج بالمحادثة','Manarah 3 — Conversational Editing')}</div>
  <small>{tr('تغييرات حقيقية قابلة للتراجع، دون تعديل الملفات الأصلية.','Real undoable edits; original files remain unchanged.')}</small>
  <label className="check-row"><input type="checkbox" checked={p.project.renderCacheEnabled===true} disabled={p.busy} onChange={e=>{p.onApply({...p.project,renderCacheEnabled:e.target.checked});reset();}}/>{tr('كاش الرندر المحلي الاختياري (يحفظ نسخ اللقطات المعالجة على الجهاز)','Opt-in local render cache (stores processed clip copies on disk)')}</label>
+ <button disabled={p.busy} onClick={()=>void p.onRunJob('gpu_compositor_status',{},setGpu)}>{tr('اختبار تركيب GPU','Test OpenCL GPU compositor')}</button>
+ {gpu&&<small>{gpu.available?'OpenCL device passed':'CPU only: GPU probe failed'}</small>}
+ <label className="check-row"><input type="checkbox" checked={p.project.gpuCompositingEnabled===true} disabled={p.busy} onChange={e=>{p.onApply({...p.project,gpuCompositingEnabled:e.target.checked});reset();}}/>{tr('تجربة تركيب GPU للطبقات الثابتة المدعومة','Try GPU compositing for supported static layers')}</label>
  <button disabled={p.busy} onClick={()=>void p.onRunJob('render_cache_status',{},setCache)}>{tr('حالة كاش الرندر','Render cache status')}</button>
  {cache&&<><small>{cache.files} files · {(cache.bytes/1048576).toFixed(1)} MB / 2048 MB</small><button disabled={p.busy} onClick={()=>{if(confirm('Delete all local processed clip cache files?'))void p.onRunJob('render_cache_status',{clear:true},setCache);}}>{tr('مسح الكاش','Clear cache')}</button></>}
  <label>{tr('المحرك','Provider')}<select disabled={p.busy} value={provider} onChange={e=>{setProvider(e.target.value);reset();}}><option value="local-deterministic">{tr('قواعد محلية','Offline commands')}</option><option value="collaborative">Claude → Antigravity → Codex</option><option value="collaborative-parallel">Claude + Antigravity (parallel) → Codex</option><option value="codex">Codex</option><option value="claude">Claude</option><option value="antigravity">Antigravity</option></select></label>

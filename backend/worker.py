@@ -75,6 +75,9 @@ from motion_compiler import starter as original_starter, plan as original_plan, 
 from creative_preview import preview as creative_preview
 
 def execute(op,d):
+    if op=='gpu_compositor_status':
+        from gpu_compositor import capability
+        return capability()
     if op=='light_matte':
         from light_matte import isolate
         return isolate(d['source'],d['start'],d['end'],d['executable'],d['modelPath'],d.get('background','#102235'),progress)

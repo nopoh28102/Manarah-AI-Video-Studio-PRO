@@ -165,6 +165,7 @@ export interface ProjectV2 {
   subtitles?: string;
   proxyEnabled: boolean;
   renderCacheEnabled?: boolean;
+  gpuCompositingEnabled?: boolean;
   proxyMap: Record<string, string>;
   tracks: Track[];
   clips: Clip[];

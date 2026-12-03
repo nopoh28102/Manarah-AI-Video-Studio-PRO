@@ -169,6 +169,7 @@ def migrate_to_v2(project):
     p.setdefault('music_volume', 0.12)
     p.setdefault('proxyEnabled', False)
     p.setdefault('renderCacheEnabled', False)
+    p.setdefault('gpuCompositingEnabled', False)
     p.setdefault('proxyMap', {})
     p.setdefault('nestedCompositions', {})
     p.setdefault('assetDependencies', [])
@@ -428,6 +429,7 @@ def render_v2(project, output, encoder='libx264', progress=lambda s: None):
     target_lra = _finite(am.get('lra', 11.0), 11.0, 1.0, 20.0)
     loudnorm_filter = f'loudnorm=I={target_lufs:.1f}:TP={target_tp:.1f}:LRA={target_lra:.1f}'
     cache_hits=cache_misses=0
+    gpu_report={'status':'disabled','layers':0}
     use_cache=p.get('renderCacheEnabled') is True
     from render_cache import fingerprint,copy_cached,store
 
@@ -632,14 +634,30 @@ def render_v2(project, output, encoder='libx264', progress=lambda s: None):
             if kind in ('overlay', 'image', 'motion', 'character', 'audio') and l.get('path'):
                 active_layers.append(l)
 
+        gpu_indices={}
         comp_args = ['-i', str(joined)]
+        if p.get('gpuCompositingEnabled') is True:
+            from gpu_compositor import static_geometry,capability,device_args
+            # One GPU overlay per render avoids many uploads/downloads on low-memory hardware.
+            for i,l in enumerate(active_layers):
+                geometry=static_geometry(l,w,h,total)
+                if geometry:
+                    gpu_indices[i]=geometry;break
+            gpu_report={'status':'unsupported-layer' if not gpu_indices else 'unavailable','layers':0}
+            if gpu_indices:
+                if capability()['available']:
+                    comp_args=device_args()+comp_args;gpu_report={'status':'opencl','layers':1}
+                    progress('Using OpenCL GPU for one static visual layer; other filters run on CPU')
+                else:
+                    gpu_indices={};progress('OpenCL probe failed; using CPU compositor')
+            else:progress('No supported static full-duration layer; using CPU compositor')
         fc = []
         cur_v = '0:v:0'
         audio_inputs = ['0:a:0']
         effects_inputs = []
         in_idx = 1
 
-        for l in active_layers:
+        for layer_index,l in enumerate(active_layers):
             lp = Path(l['path']).resolve(strict=True)
             kind = l['kind']
             start = _finite(l.get('start', 0.0), 0.0, 0.0, max(0.0, total - 0.1))
@@ -653,6 +671,11 @@ def render_v2(project, output, encoder='libx264', progress=lambda s: None):
                 width = max(2, int(w * _finite(l.get('width', 0.35), 0.35, 0.05, 1.0)) // 2 * 2)
                 opacity = _finite(l.get('opacity', 1.0), 1.0, 0.05, 1.0)
                 rot_deg = _finite(l.get('rotation', 0.0), 0.0, -360.0, 360.0)
+                if layer_index in gpu_indices:
+                    from gpu_compositor import graph
+                    ow,ox,oy=gpu_indices[layer_index]
+                    fc.extend(graph(cur_v,f'{in_idx}:v:0',f'v{in_idx}',ow,ox,oy))
+                    cur_v=f'v{in_idx}';in_idx+=1;continue
                 chain = [f'[{in_idx}:v:0]trim=duration={length:.4f}', f'setpts=PTS-STARTPTS+{start:.4f}/TB', f'scale={width}:-2', 'format=rgba']
                 ck = l.get('chromaKey')
                 if isinstance(ck, dict) and ck.get('enabled'):
@@ -808,7 +831,7 @@ def render_v2(project, output, encoder='libx264', progress=lambda s: None):
             'encoder': encoder,
             'targetLufs': target_lufs,
             'targetTruePeak': target_tp,
-            'cacheHits':cache_hits,'cacheMisses':cache_misses,
+            'cacheHits':cache_hits,'cacheMisses':cache_misses,'gpuCompositor':gpu_report,
         }
 
 
