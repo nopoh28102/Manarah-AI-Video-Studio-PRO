@@ -177,8 +177,8 @@ def _visual(scene,seconds,preset,stage,progress,keys=None,character=None,audio=N
         return hyperframes_render_project(hf['folder'],out,progress)
     if route=='virtual-stage':
         from virtual_stage import render,validate
-        config=validate({**(scene.get('virtualStage') or {}),'title':title,'preset':preset,'duration':seconds})
-        return render(config,progress)
+        config=validate({**(scene.get('virtualStage') or {}),'title':title,'preset':preset,'duration':min(seconds,8)})
+        return render(config,progress,hold_to=seconds)
     if route=='original-motion':
         from motion_compiler import starter,render,validate as validate_scene
         if seconds>20:raise ValueError('Original motion scenes support up to 20 seconds; split long narration')
@@ -309,7 +309,7 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
             from engine import tool
             validate({**(s.get('virtualStage') or {}),'title':s['title'],'preset':preset,'duration':s['duration']})
             tool('blender')
-            if voice or s.get('voiceId'):raise ValueError('Virtual stage is limited to 8 seconds; use manually timed narration in the editor')
+            # Voice is an independent audio layer; longer speech can extend the static tail, not truncate.
     sound_opts=sound_director.settings(sound_options if music or sfx else None)
     if sound_opts['mode']!='local' and (music or sfx):
         if plan.get('therapy',False) and sound_opts['mode']=='video':raise ValueError('Do not upload therapy footage; use local or prompt-only sound design')
@@ -358,7 +358,13 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
         if not isinstance(selected_character,dict):raise ValueError('Invalid cast selection')
         scene_voice=s.get('voiceId') or (selected_character.get('voiceProfile') if s.get('route') in ('character-2d','musetalk') else '') or voice
         if scene_voice and not re.fullmatch(r'[A-Za-z0-9_-]{1,80}',scene_voice):raise ValueError('Invalid voice ID')
-        if plan['mode']=='idea' and scene_voice and narration and not (s.get('audio') and s.get('route') in ('character-2d','musetalk')):
+        if plan['mode']=='idea' and s.get('audio'):
+            audio=Path(s['audio']).resolve(strict=True)
+            info=probe(audio)
+            if not any(t.get('codec_type')=='audio' for t in info['streams']):raise ValueError('Select an actual audio recording')
+            seconds=max(seconds,duration(info)+.15)
+            log('narration',scene=i,source='user-audio',duration=duration(info))
+        elif plan['mode']=='idea' and scene_voice and narration:
             if not re.fullmatch(r'[A-Za-z0-9_-]{1,80}',scene_voice): raise ValueError('Invalid voice ID')
             from providers import eleven_voice
             from advanced import eleven_cli_voice
@@ -366,12 +372,11 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
             with scoped_keys(('ELEVENLABS_API_KEY',),keys):
                 (eleven_voice if os.environ.get('ELEVENLABS_API_KEY') else eleven_cli_voice)(narration,scene_voice,audio)
             seconds=max(seconds,duration(probe(audio))+.15)
-            if seconds>60: raise ValueError('Narration exceeds 60 seconds; shorten the scene')
+            log('narration',scene=i,source='elevenlabs',duration=duration(probe(audio)))
         requested=s.get('route','auto')
-        if plan['mode']=='idea' and not audio and requested in ('character-2d','musetalk') and s.get('audio'):
-            audio=Path(s['audio']).resolve(strict=True)
-            seconds=max(seconds,duration(probe(audio))+.15)
-            if seconds>60:raise ValueError('Dialogue audio exceeds scene limit')
+        if seconds>60:raise ValueError('Narration exceeds 60 seconds; shorten the scene')
+        if requested=='virtual-stage' and seconds>20:raise ValueError('3D scene voice exceeds 20 seconds; shorten or split narration')
+        if requested=='original-motion' and seconds>20:raise ValueError('Original motion voice exceeds 20 seconds; shorten or split narration')
         try:
             v=_visual(s,seconds,preset,stage,progress,keys,selected_character,audio)
         except Exception as e:
@@ -421,7 +426,7 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
         elif renderer in ('manim','manim-deterministic-motion'):sound,volume='ding_highlight',.08
         else:sound,volume='pop_soft',.10
         events.append((start,sound,volume,clean(s.get('sfxPrompt'),500)))
-        log('scene',scene=i,requested=requested,renderer=v.get('renderer','motion'),start=start,duration=min(actual,seconds),cast=clean(selected_character.get('name'),80) if requested in ('character-2d','musetalk') else '',shot=s.get('shot','medium') if requested=='character-2d' else '')
+        log('scene',scene=i,requested=requested,renderer=v.get('renderer','motion'),start=start,duration=min(actual,seconds),cast=clean(selected_character.get('name'),80) if requested in ('character-2d','musetalk') else '',shot=s.get('shot','medium') if requested=='character-2d' else (s.get('virtualStage',{}).get('shot','wide') if requested=='virtual-stage' else ''),animatedSeconds=v.get('animatedSeconds'))
         journal.checkpoint(p,cues if plan['mode']=='idea' else None)
         journal.finish(task)
     journal.begin('captions')

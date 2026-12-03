@@ -80,8 +80,9 @@ def validate(scene):
         out[key]=v
     return out
 
-def render(scene,progress=lambda s:None):
+def render(scene,progress=lambda s:None,hold_to=None):
     d=validate(scene);w,h=EXTENDED_PRESETS[d['preset']]
+    target=d['duration'] if hold_to is None else numeric(hold_to,d['duration'],20)
     # Deliberately low-res 12 fps source to make CPU rendering practical.
     ratio=min(1,480/max(w,h));rw=max(2,int(w*ratio)//2*2);rh=max(2,int(h*ratio)//2*2)
     root=motion_workspace_root()/('virtual-stage-'+uuid.uuid4().hex);root.mkdir(parents=True)
@@ -94,10 +95,12 @@ def render(scene,progress=lambda s:None):
     frames=sorted((root/'frames').glob('frame-*.png'))
     if len(frames)!=config['frames'] or not (root/'editable.blend').is_file():raise RuntimeError('Incomplete stage render')
     tmp=root/'candidate.mp4';out=root/'stage.mp4'
-    ff(['-framerate','12','-i',str(root/'frames'/'frame-%04d.png'),'-vf',f'scale={w}:{h},fps=30,format=yuv420p','-t',str(d['duration']),'-an','-c:v','libx264',str(tmp)])
+    tail=max(0,target-d['duration'])
+    filters=f'scale={w}:{h},fps=30,format=yuv420p'+(f',tpad=stop_mode=clone:stop_duration={tail+.1:.4f}' if tail>.001 else '')
+    ff(['-framerate','12','-i',str(root/'frames'/'frame-%04d.png'),'-vf',filters,'-t',str(target),'-an','-c:v','libx264',str(tmp)])
     r=finalize(tmp,out);tmp.unlink()
-    if abs(r['duration']-d['duration'])>.12:raise RuntimeError('Stage duration mismatch')
+    if abs(r['duration']-target)>.12:raise RuntimeError('Stage duration mismatch')
     # Keep editable scene and media, remove transient raw frames after success.
     import shutil
     shutil.rmtree(root/'frames')
-    return {**r,'renderer':'virtual-stage-blender-cpu','engineMetadata':{'engine':'virtual-stage','projectPath':str(root),'templateId':'virtual-stage-v1','version':1,'editableProps':{'scene':d,'blend':str(root/'editable.blend')}},'sourceRaster':[rw,rh],'sourceFps':12,'reviewRequired':True}
+    return {**r,'renderer':'virtual-stage-blender-cpu','engineMetadata':{'engine':'virtual-stage','projectPath':str(root),'templateId':'virtual-stage-v1','version':1,'editableProps':{'scene':d,'blend':str(root/'editable.blend')}},'sourceRaster':[rw,rh],'sourceFps':12,'animatedSeconds':d['duration'],'heldSeconds':tail,'reviewRequired':True}

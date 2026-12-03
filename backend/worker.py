@@ -75,6 +75,9 @@ from motion_compiler import starter as original_starter, plan as original_plan, 
 from creative_preview import preview as creative_preview
 
 def execute(op,d):
+    if op=='pipeline_preflight':
+        from pipeline_preflight import inspect
+        return inspect(d['plan'],d.get('voice',''),d.get('character'),d.get('autoDesign',False),d.get('qualityMode','off'),d.get('qualityCalls',0))
     if op=='performance_status':
         from adaptive_performance import policy
         return policy(d.get('mode','auto'))
