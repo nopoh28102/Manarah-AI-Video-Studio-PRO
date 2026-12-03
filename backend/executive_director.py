@@ -259,7 +259,7 @@ def _add_sound(p,stage,events,bed,progress):
         length=min(duration(probe(dst)),total-t)
         if length>=.1:p['layers'].append({'kind':'audio','path':str(dst),'start':t,'duration':length,'volume':volume,'trackId':'trk-audio-1'})
 
-def execute(plan,output,voice='',music=False,sfx=False,full_frame=False,encoder='libx264',science=False,science_provider='local-deterministic',progress=lambda s:None,creative_model='',character=None,sound_options=None,execution_options=None):
+def execute(plan,output,voice='',music=False,sfx=False,full_frame=False,encoder='libx264',science=False,science_provider='local-deterministic',progress=lambda s:None,creative_model='',character=None,sound_options=None,execution_options=None,quality_options=None):
     keys={k:os.environ.get(k) for k in KEYS}
     stage=root()
     count=sum(1 for s in plan.get('scenes',[]) if isinstance(s,dict) and s.get('selected',True))
@@ -267,12 +267,12 @@ def execute(plan,output,voice='',music=False,sfx=False,full_frame=False,encoder=
     journal=Journal(stage,plan.get('mode'),count,science,music or sfx,design=execution_options is not None)
     try:
         with scoped_keys((),keys):
-            result=_execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_provider,progress,creative_model,character,keys,sound_options,stage,journal,execution_options)
+            result=_execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_provider,progress,creative_model,character,keys,sound_options,stage,journal,execution_options,quality_options)
         journal.complete();return {**result,'runId':stage.name,'taskGraph':journal.data}
     except Exception as e:
         journal.fail(e);raise
 
-def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_provider,progress,creative_model,character,keys,sound_options,stage,journal,execution_options):
+def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_provider,progress,creative_model,character,keys,sound_options,stage,journal,execution_options,quality_options):
     output=new_output(output)
     if encoder=='auto':
         from manarah_mastering import encoder_inventory
@@ -283,6 +283,9 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
     if encoder not in ('libx264','h264_qsv','h264_nvenc','h264_amf'):raise ValueError('Unsupported encoder')
     if creative_model:validate_model(creative_model)
     if creative_model and plan.get('therapy',False):raise PermissionError('Cloud image review is disabled for therapy-safe projects')
+    from creative_quality import QualityLoop,settings as quality_settings
+    qopts=quality_settings(quality_options,plan.get('therapy',False),bool(creative_model))
+    quality_loop=QualityLoop(qopts) if qopts else None
     if plan.get('mode') not in ('idea','raw'): raise ValueError('Invalid director mode')
     scenes=[s for s in plan.get('scenes',[]) if s.get('selected',True)]
     if len(scenes)>24: raise ValueError('Too many scenes')
@@ -371,6 +374,9 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
                     log('scene-comparison',scene=i,**rating)
                     if rating['choice']=='after':v=alt
             except Exception as exc:log('scene-comparison',scene=i,choice='before',reason=type(exc).__name__,humanApprovalRequired=True)
+        if quality_loop and requested=='original-motion':
+            v=quality_loop.review(i,v,s.get('artStyle',''),progress)
+            journal.data['creativeQuality']=quality_loop.summary();journal.flush()
         actual=float(v['duration'])
         if not math.isfinite(actual) or actual<.15: raise RuntimeError('Invalid generated duration')
         # For idea, image and short stock assets are supporting overlays over a full-length original motion base.
@@ -439,5 +445,5 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
     log('quality',repair=r.get('repair'),issues=r.get('issuesDetected'),humanApprovalRequired=True)
     (stage/'project.json').write_text(json.dumps(p,ensure_ascii=False,indent=2),encoding='utf-8')
     journal.checkpoint(p);journal.finish('render')
-    return {**r,'project':p,'directorLog':decisions,'artDirection':plan.get('artDirection'),'designExecution':execution_report,'reviewRequired':True,'manifest':str(stage/'director.json'),
+    return {**r,'project':p,'directorLog':decisions,'artDirection':plan.get('artDirection'),'creativeQuality':quality_loop.summary() if quality_loop else None,'designExecution':execution_report,'reviewRequired':True,'manifest':str(stage/'director.json'),
       'notes':['Scientific and artistic judgment remains human-reviewed. Final audio repair can differ from editable project.']}

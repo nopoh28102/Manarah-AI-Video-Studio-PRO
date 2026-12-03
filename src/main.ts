@@ -289,6 +289,14 @@ function worker(op: string, data: any) {
             v.media = register(v.output);
           }
         }
+        if (op === 'director_execute' && Array.isArray(value?.creativeQuality?.scenes)) {
+          for (const row of value.creativeQuality.scenes) {
+            for (const key of ['before','after']) {
+              const f=row[key];
+              if(f && isManagedMotionPath(f) && existsSync(f)) row[key+'Media']=register(f);
+            }
+          }
+        }
         if (['director_execute','production_finalize'].includes(op) && value?.project) {
           const pr = value.project;
           const paths = [...(pr.clips||[]).map((c:any)=>c.path), ...(pr.layers||[]).map((l:any)=>l.path), pr.music, pr.subtitles].filter(Boolean);

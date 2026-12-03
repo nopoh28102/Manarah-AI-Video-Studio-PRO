@@ -123,7 +123,7 @@ def execute(op,d):
         import uuid
         stage=motion_workspace_root()/('voice-design-'+uuid.uuid4().hex);stage.mkdir(parents=True)
         return sd.design_voice(d['description'],d['previewText'],stage,d.get('approved',False))
-    if op=='director_execute':return director_execute(d['plan'],d['output'],d.get('voice',''),bool(d.get('music')),bool(d.get('sfx')),bool(d.get('fullFrame')),d.get('encoder','libx264'),bool(d.get('science')),d.get('scienceProvider','local-deterministic'),progress,d.get('creativeModel',''),d.get('character'),d.get('soundOptions'),d.get('executionOptions'))
+    if op=='director_execute':return director_execute(d['plan'],d['output'],d.get('voice',''),bool(d.get('music')),bool(d.get('sfx')),bool(d.get('fullFrame')),d.get('encoder','libx264'),bool(d.get('science')),d.get('scienceProvider','local-deterministic'),progress,d.get('creativeModel',''),d.get('character'),d.get('soundOptions'),d.get('executionOptions'),d.get('qualityOptions'))
     if op=='commercial_stock_status':return commercial_stock_status()
     if op=='commercial_stock_search':return commercial_stock_search(d['provider'],d['kind'],d['query'])
     if op=='commercial_stock_import':return commercial_stock_import(d['provider'],d['kind'],d['query'],d['pageId'],d['start'],d['total'],progress)
