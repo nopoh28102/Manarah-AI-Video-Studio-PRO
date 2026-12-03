@@ -253,7 +253,7 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
         raise ValueError('Character dialogue routes are available in idea mode only')
     p=migrate_to_v2(plan['project']); preset=p['preset']
     if preset not in EXTENDED_PRESETS: raise ValueError('Invalid preset')
-    sound_opts=sound_director.settings(sound_options)
+    sound_opts=sound_director.settings(sound_options if music or sfx else None)
     if sound_opts['mode']!='local' and (music or sfx):
         if plan.get('therapy',False) and sound_opts['mode']=='video':raise ValueError('Do not upload therapy footage; use local or prompt-only sound design')
         sound_director.preflight(p,sound_opts,music,sfx)
@@ -279,7 +279,8 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
         progress(f'Director scene {i+1}/{len(scenes)}')
         narration=clean(s.get('narration'),600)
         audio=None
-        scene_voice=clean(s.get('voiceId') or voice,80)
+        scene_voice=s.get('voiceId') or voice
+        if scene_voice and not re.fullmatch(r'[A-Za-z0-9_-]{1,80}',scene_voice):raise ValueError('Invalid voice ID')
         if plan['mode']=='idea' and scene_voice and narration:
             if not re.fullmatch(r'[A-Za-z0-9_-]{1,80}',scene_voice): raise ValueError('Invalid voice ID')
             from providers import eleven_voice

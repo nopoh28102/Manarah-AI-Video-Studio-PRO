@@ -22,6 +22,7 @@ interface WorkspacePanelsProps {
   onRunJob: <T = any>(op: string, data: any, onDone?: (r: T) => void) => Promise<T | undefined>;
   onIngestRendered: (r: any, label?: string) => void;
   onDirectorResult: (r: any) => void;
+  onIngestAudio: (r: any) => void;
   onIngestVisuals: (r: any, fullFrame: boolean) => void;
   onSetMotionHtml: (html: string) => void;
   onLoadProject: (p: ProjectV2, name?: string) => void;
@@ -126,6 +127,12 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
   const [brandKits, setBrandKits] = useState<any[]>([]);
 
   // Audio & Voice
+  const [voiceQuery,setVoiceQuery] = useState('');
+  const [voiceLibrary,setVoiceLibrary] = useState<any[]>([]);
+  const [voiceDesc,setVoiceDesc] = useState('');
+  const [voicePreviewText,setVoicePreviewText] = useState('');
+  const [voiceDesign,setVoiceDesign] = useState<any>(null);
+  const [voiceName,setVoiceName] = useState('');
   const [voiceId, setVoiceId] = useState('');
   const [voiceText, setVoiceText] = useState('');
   const [voiceSecret, setVoiceSecret] = useState('');
@@ -1040,6 +1047,9 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
             <div className="card-section">
               <div className="sec-title">ElevenLabs Official Narration</div>
               <label>Voice ID<input value={voiceId} onChange={(e) => setVoiceId(e.target.value)} placeholder="Official ElevenLabs Voice ID" /></label>
+              <input value={voiceQuery} onChange={e=>setVoiceQuery(e.target.value)} placeholder="Search your available ElevenLabs voices"/>
+              <button disabled={p.busy} onClick={()=>void p.onRunJob('eleven_voice_library',{query:voiceQuery},(r:any)=>setVoiceLibrary(r.voices||[]))}>{tr('عرض أصوات الحساب','Browse account voices')}</button>
+              {voiceLibrary.length>0&&<select value={voiceId} onChange={e=>{setVoiceId(e.target.value);setDirectorVoice(e.target.value);}}><option value="">Select narrator</option>{voiceLibrary.map(v=><option key={v.id} value={v.id}>{v.name} · {v.category}</option>)}</select>}
               <label>Narration Script<textarea rows={3} value={voiceText} onChange={(e) => setVoiceText(e.target.value)} /></label>
               <div className="row-2">
                 <button disabled={p.busy} onClick={() => { if (confirm('Launch official ElevenLabs CLI login?')) void p.onRunJob('eleven_login', {}); }}>Official CLI Login</button>
@@ -1051,13 +1061,21 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
                     const output = await api.output('mp3');
                     if (!output) return;
                     await p.onRunJob('voice', { voice: voiceId, text: voiceText, output }, (r: any) => {
-                      if (r?.output) p.onPatchProject({ music: r.output });
+                      if (r?.output) p.onIngestAudio(r);
                     });
                   }}
                 >
                   Generate Voice MP3
                 </button>
               </div>
+              <details><summary>{tr('تصميم صوت شخصية جديد','Design an original character voice')}</summary>
+                <textarea value={voiceDesc} maxLength={1000} onChange={e=>{setVoiceDesc(e.target.value);setVoiceDesign(null);}} placeholder="Original voice: age, accent, warmth, delivery (no impersonation)"/>
+                <textarea value={voicePreviewText} maxLength={1000} onChange={e=>{setVoicePreviewText(e.target.value);setVoiceDesign(null);}} placeholder="Public sample script, 100–1000 characters"/>
+                <button disabled={p.busy||voiceDesc.trim().length<20||voicePreviewText.trim().length<100} onClick={()=>{if(confirm('Generate original voice previews with ElevenLabs? Uses account credits.')){setVoiceDesign(null);void p.onRunJob('eleven_voice_design',{description:voiceDesc,previewText:voicePreviewText,approved:true},setVoiceDesign);}}}>Generate voice previews</button>
+                {voiceDesign&&<><input value={voiceName} onChange={e=>setVoiceName(e.target.value)} placeholder="Name your new voice"/>
+                  {voiceDesign.previews.map((v:any,i:number)=><div key={v.id}><small>Preview {i+1}</small><audio controls preload="none" src={v.media?.url}/><button disabled={p.busy||!voiceName.trim()} onClick={()=>{if(confirm('Save this selected preview as a voice in your ElevenLabs account?'))void p.onRunJob('eleven_voice_save',{folder:voiceDesign.folder,voiceId:v.id,name:voiceName,approved:true},(r:any)=>{setVoiceId(r.id);setDirectorVoice(r.id);setVoiceDesign(null);p.onMessage('Voice saved and selected as narrator.');});}}>Save & select voice</button></div>)}
+                </>}
+              </details>
               <label>Optional Encrypted API Key<input type="password" value={voiceSecret} onChange={(e) => setVoiceSecret(e.target.value)} /></label>
               <button onClick={async () => { await api.saveKey(voiceSecret); setVoiceSecret(''); setKeyStatus(await api.keyStatus()); }}>Save / Clear Encrypted Key</button>
               {keyStatus && <small>Configured: {String(keyStatus.configured)} · OS Encryption: {String(keyStatus.encrypted)}</small>}

@@ -337,6 +337,16 @@ export default function App() {
     patchProject({ tracks: sorted.map((t, i) => ({ ...t, order: i })) });
   }
 
+  function handleIngestAudio(r: any) {
+    if (!r?.media || !Number.isFinite(r.duration) || r.duration <= 0) return;
+    const total = totalTimelineDuration(project.clips);
+    if (total <= 0) { remember({...r.media, duration:r.duration}); message('Voice saved to media bin; add video before placing narration.'); return; }
+    const start = Math.max(0, Math.min(playhead, total - .1));
+    remember({...r.media, duration:r.duration});
+    patchProject({layers:[...project.layers,{id:'voice-'+crypto.randomUUID(),kind:'audio',trackId:'trk-audio-1',label:'ElevenLabs voice-over',path:r.media.path,start,duration:Math.min(r.duration,total-start),volume:.9}]});
+    message(r.duration>total-start ? 'Voice-over inserted; extend timeline to hear the full saved asset.' : 'Voice-over inserted on independent audio layer.');
+  }
+
   function handleDirectorResult(r: any) {
     if (!r?.project || !r?.media) return;
     (r.directorMedia || []).forEach(remember);
@@ -560,6 +570,7 @@ export default function App() {
               onIngestRendered={handleIngestRendered}
                onIngestVisuals={handleIngestVisuals}
                onDirectorResult={handleDirectorResult}
+               onIngestAudio={handleIngestAudio}
               onSetMotionHtml={(html) => { setMotionHtml(html); setMonitorMode('motion'); }}
               onLoadProject={(pr, nm) => { setProject(pr); if (nm) setProjectName(nm); }}
               onMessage={message}

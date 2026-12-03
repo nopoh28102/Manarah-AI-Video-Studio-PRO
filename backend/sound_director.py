@@ -1,5 +1,7 @@
 """Official ElevenLabs CLI sound design. Explicit billing consent, no silent retry or fallback."""
 import copy
+import json
+import base64
 import math
 import os
 import re
@@ -30,7 +32,7 @@ def command(args,timeout=600):
     except subprocess.TimeoutExpired:raise RuntimeError('ElevenLabs timed out; check account history before retrying to avoid duplicate charges.') from None
     if p.returncode:
         raise RuntimeError('ElevenLabs request failed. Check CLI version, authentication, plan, quota and account history; no automatic retry.') from None
-    return p.stdout+p.stderr
+    return p.stdout if '--help' not in args else p.stdout+p.stderr
 
 def require_flags(group,flags):
     help_text=command([*group,'--help'],timeout=20)
@@ -74,22 +76,26 @@ def normalized_audio(src,target,seconds=None,loop=False):
     return validate_audio(target)
 
 def music_prompt(brief,custom):
-    # User can use a general genre/mood description; never request imitation of a specific artist.
+    # Derive a broad style locally rather than sending a potentially private script.
+    text=str(brief).casefold()
+    if re.search(r'إعلان|تسويق|commercial|advert|promo',text):style='Polished uplifting commercial, modern pulse and confident gentle build.'
+    elif re.search(r'طبي|علاج|تخاطب|medical|therapy|clinical',text):style='Calm restrained documentary, soft piano and warm ambient texture, no dramatic alarms.'
+    elif re.search(r'أطفال|طفل|child|kids',text):style='Light playful acoustic instruments, friendly and subtle, never overwhelming dialogue.'
+    elif re.search(r'سينمائي|documentary|cinematic|وثائقي',text):style='Cinematic documentary with a restrained evolving instrumental arc.'
+    else:style='Warm modern educational atmosphere, gentle piano, subtle textures.'
     return ('Original instrumental underscore; no vocals, spoken words or lyrics. Keep a restrained dynamic range, '
-      'leave space for narration, natural transitions and a clean ending. '+(custom or 'Warm modern documentary and educational atmosphere, gentle piano, subtle textures.'))[:1800]
+      'leave space for narration, natural transitions and a clean ending. '+(custom or style))[:1800]
 
 def compose(stage,seconds,prompt):
     out=stage/'eleven-music.mp3'
-    command(['music','compose','--prompt',prompt,'--music-length-ms',str(max(3000,round(seconds*1000))),
-      '--model-id','music_v2_5','--force-instrumental','true','--output-format','mp3_44100_128','--output',str(out)])
+    command(['music','compose','--json',json.dumps({'prompt':prompt,'music_length_ms':max(3000,round(seconds*1000)),'model_id':'music_v2_5','force_instrumental':True},ensure_ascii=False),'--output-format','mp3_44100_128','--output',str(out)])
     target=stage/'music-ai.wav'
     normalized_audio(out,target,seconds,loop=True)
     return target
 
 def sound_effect(stage,prompt,seconds):
     out=stage/('sfx-'+uuid.uuid4().hex+'.mp3')
-    command(['text-to-sound-effects','convert','--text',bounded_text(prompt,500),'--duration-seconds',str(seconds),
-      '--model-id','eleven_text_to_sound_v3','--output',str(out)])
+    command(['text-to-sound-effects','convert','--json',json.dumps({'text':bounded_text(prompt,500),'duration_seconds':seconds,'model_id':'eleven_text_to_sound_v3'},ensure_ascii=False),'--output-format','mp3_44100_128','--output',str(out)])
     validate_audio(out)
     return out
 
@@ -135,7 +141,7 @@ def video_score(project,stage,prompt,add_sfx,progress):
     if not 3<=actual<=600 or abs(actual-seconds)>.35 or upload.stat().st_size>MAX_BYTES:
         raise RuntimeError('Picture reference does not meet ElevenLabs duration, size or synchronization limits')
     out=stage/('eleven-stems.zip' if add_sfx else 'eleven-score.mp3')
-    command(['music','video_to_music','--videos',str(upload),'--description',prompt,'--model-id','music_v2_5',
+    command(['music','video-to-music','--videos',str(upload),'--description',prompt,'--model-id','music_v2_5',
       '--add-sfx',str(add_sfx).lower(),'--separate-tracks',str(add_sfx).lower(),'--use-audio-as-reference','false',
       '--output-format','mp3_44100_128','--output',str(out)],timeout=900)
     if add_sfx:return safe_tracks(out,stage,seconds)
@@ -147,10 +153,10 @@ def preflight(project,opts,music,sfx):
     if music and project.get('music'):raise ValueError('Remove existing background music before generating a new score')
     if opts['mode']=='video':
         if not music:raise ValueError('Video-to-Music requires music enabled; select compose mode for SFX only')
-        require_flags(['music','video_to_music'],['--videos','--description','--model-id','--add-sfx','--separate-tracks','--use-audio-as-reference','--output-format','--output'])
+        require_flags(['music','video-to-music'],['--videos','--description','--model-id','--add-sfx','--separate-tracks','--use-audio-as-reference','--output-format','--output'])
     else:
-        if music:require_flags(['music','compose'],['--prompt','--music-length-ms','--model-id','--force-instrumental','--output-format','--output'])
-        if sfx:require_flags(['text-to-sound-effects','convert'],['--text','--duration-seconds','--model-id','--output'])
+        if music:require_flags(['music','compose'],['--json','--output-format','--output'])
+        if sfx:require_flags(['text-to-sound-effects','convert'],['--json','--output-format','--output'])
 
 def add_track(project,role):
     tid='trk-ai-'+role
@@ -196,3 +202,51 @@ def apply(project,stage,opts,music,sfx,events,brief,progress=lambda s:None):
         project['music_volume']=opts['musicVolume']
         project['audioMaster']['ducking']=True
     return report
+
+
+def voice_id(value):
+    if not isinstance(value,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,100}',value):raise ValueError('Invalid ElevenLabs voice ID')
+    return value
+
+def account_voices(query=''):
+    args=['voices','search','--page-size','50','--format','json']
+    query=bounded_text(query,100)
+    if query:args+=['--search',query]
+    data=json.loads(command(args,timeout=60))
+    if not isinstance(data,dict) or not isinstance(data.get('voices'),list):raise RuntimeError('Unexpected voice library response')
+    rows=[]
+    for v in data['voices'][:50]:
+        try:rows.append({'id':voice_id(v.get('voice_id')),'name':bounded_text(v.get('name') or '',100),'category':bounded_text(v.get('category') or '',40)})
+        except (ValueError,AttributeError):continue
+    return {'voices':rows,'hasMore':bool(data.get('has_more'))}
+
+def design_voice(description,preview_text,stage,approved=False):
+    if approved is not True:raise PermissionError('Approve voice preview generation and credit use first')
+    desc=bounded_text(description,1000); sample=bounded_text(preview_text,1000)
+    if len(desc)<20 or len(sample)<100:raise ValueError('Voice description needs 20 characters and preview script needs 100 characters')
+    require_flags(['text-to-voice','design'],['--json','--output-format'])
+    data=json.loads(command(['text-to-voice','design','--json',json.dumps({'voice_description':desc,'text':sample,'model_id':'eleven_ttv_v3','stream_previews':False},ensure_ascii=False),'--output-format','mp3_44100_128','--format','json']))
+    rows=data.get('previews',[])
+    if not isinstance(rows,list) or not 1<=len(rows)<=3:raise RuntimeError('Unexpected voice previews')
+    result=[]
+    for i,v in enumerate(rows):
+        ident=voice_id(v.get('generated_voice_id'));encoded=v.get('audio_base_64')
+        if not isinstance(encoded,str) or len(encoded)>12_000_000:raise RuntimeError('Voice preview missing or too large')
+        raw=base64.b64decode(encoded,validate=True)
+        path=stage/f'preview-{i+1}.mp3';path.write_bytes(raw)
+        d=validate_audio(path)
+        result.append({'id':ident,'output':str(path),'duration':d})
+    # Save only identifiers and description, not secrets. Save operation must refer to this managed job.
+    (stage/'voice-design.json').write_text(json.dumps({'ids':[v['id'] for v in result],'description':desc},ensure_ascii=False),encoding='utf-8')
+    return {'previews':result,'folder':str(stage)}
+
+def save_voice(folder,ident,name,approved=False):
+    if approved is not True:raise PermissionError('Explicitly approve creating an account voice')
+    from motion_studio import motion_workspace_root
+    folder=Path(folder).resolve(strict=True);root=motion_workspace_root().resolve()
+    if folder.parent!=root or not folder.name.startswith('voice-design-'):raise ValueError('Select a managed voice design')
+    manifest=json.loads((folder/'voice-design.json').read_text(encoding='utf-8'))
+    ident=voice_id(ident);name=bounded_text(name,100)
+    if not name or ident not in manifest['ids']:raise ValueError('Select a generated preview and name')
+    data=json.loads(command(['text-to-voice','create','--json',json.dumps({'generated_voice_id':ident,'voice_name':name,'voice_description':manifest['description']},ensure_ascii=False),'--format','json']))
+    return {'id':voice_id(data.get('voice_id')),'name':bounded_text(data.get('name') or name,100)}
