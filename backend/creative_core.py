@@ -1,5 +1,6 @@
 """Versioned, non-destructive conversational edits and local temporal search."""
 import copy
+from contextlib import contextmanager,closing
 import hashlib
 import json
 import math
@@ -14,7 +15,7 @@ from timeline_bridge import migrate_to_v2, timeline_total_duration, effective_cl
 from intelligence_pro import semantic_analyze_pro
 from captions import read_srt
 
-PROVIDERS=('local-deterministic','ollama','codex','claude','antigravity')
+PROVIDERS=('local-deterministic','collaborative','codex','claude','antigravity')
 OPS=('grade','music_gain','dialogue_cleanup','aspect','text','split','remove_range','layer_visibility')
 GRADE={'warm':{'enabled':True,'brightness':.015,'contrast':1.06,'saturation':1.06,'temperature':.08},
        'clean':{'enabled':True,'brightness':.025,'contrast':1.04,'saturation':1.02,'temperature':0},
@@ -37,13 +38,14 @@ def short(s,n=500):
     if not isinstance(s,str):raise ValueError('Expected text')
     return ' '.join(s.split())[:n]
 
+@contextmanager
 def connect():
     path=Path(os.environ.get('MANARAH_DB',str(Path.home()/'.manarah-projects.sqlite')))
     path.parent.mkdir(parents=True,exist_ok=True)
-    db=sqlite3.connect(path)
-    db.execute('CREATE TABLE IF NOT EXISTS creative_index (id TEXT PRIMARY KEY, data TEXT NOT NULL, updated REAL NOT NULL)')
-    db.execute('CREATE TABLE IF NOT EXISTS creative_history (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, data TEXT NOT NULL, updated REAL NOT NULL)')
-    return db
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute('CREATE TABLE IF NOT EXISTS creative_index (id TEXT PRIMARY KEY, data TEXT NOT NULL, updated REAL NOT NULL)')
+        db.execute('CREATE TABLE IF NOT EXISTS creative_history (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, data TEXT NOT NULL, updated REAL NOT NULL)')
+        yield db
 
 def source_signature(project):
     rows=[]

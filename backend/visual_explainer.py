@@ -47,7 +47,7 @@ def plan_cues(cues, total, density=3, provider='local-deterministic', ask=None, 
     if len(candidates) > 1000:
         candidates = candidates[::math.ceil(len(candidates)/1000)]
     if provider != 'local-deterministic':
-        if provider not in ('codex', 'claude', 'antigravity'):
+        if provider not in ('codex', 'claude', 'antigravity', 'collaborative'):
             raise ValueError('Unsupported explainer provider')
         from orchestrator import invoke_provider
         import json

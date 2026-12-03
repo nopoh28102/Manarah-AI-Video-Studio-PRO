@@ -31,7 +31,7 @@ def request(provider, kind, params, fetch=None):
         query={**params,'key':key,'safesearch':'true'}
         headers={}
     else:
-        url='https://api.pexels.com/v1/'+('videos/search' if kind=='video' else 'search')
+        url='https://api.pexels.com/'+('videos/search' if kind=='video' else 'v1/search')
         query={**params}
         headers={'Authorization':key}
     # Only hash identifiers; never store credential or URL containing credential.
