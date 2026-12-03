@@ -10,6 +10,6 @@ test('distributed Manarah skills are identical and match MCP tools',()=>{
  const skill=readFileSync('skills/'+rel+'SKILL.md','utf8');
  const server=readFileSync('backend/studio_mcp_server.py','utf8');
  for(const name of ['studio_status','analyze_reference','import_video','plan_video','plan_edit','list_voices','start_render','render_status']){assert.ok(skill.includes(name));assert.ok(server.includes("tooldef('"+name+"'"));}
- assert.ok(skill.startsWith('---\nname: manarah-video-director\ndescription:'));
+ assert.match(skill,/^---\r?\nname: manarah-video-director\r?\ndescription:/);
  const pkg=JSON.parse(readFileSync('package.json','utf8'));assert.ok(pkg.build.extraResources.some(x=>x.from==='skills'&&x.to==='skills'));
 });
