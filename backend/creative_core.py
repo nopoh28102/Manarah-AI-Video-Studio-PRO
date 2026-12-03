@@ -15,7 +15,7 @@ from timeline_bridge import migrate_to_v2, timeline_total_duration, effective_cl
 from intelligence_pro import semantic_analyze_pro
 from captions import read_srt
 
-PROVIDERS=('local-deterministic','collaborative','codex','claude','antigravity')
+PROVIDERS=('local-deterministic','collaborative','collaborative-parallel','codex','claude','antigravity')
 OPS=('grade','music_gain','dialogue_cleanup','aspect','text','split','remove_range','layer_visibility')
 GRADE={'warm':{'enabled':True,'brightness':.015,'contrast':1.06,'saturation':1.06,'temperature':.08},
        'clean':{'enabled':True,'brightness':.025,'contrast':1.04,'saturation':1.02,'temperature':0},

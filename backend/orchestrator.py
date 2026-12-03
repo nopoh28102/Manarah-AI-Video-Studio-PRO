@@ -133,9 +133,9 @@ def invoke_provider(provider, prompt, model='', timeout=240, retries=1, local_on
     if local_only and provider != 'local-deterministic':
         raise PermissionError('Local-only privacy mode is active; cloud providers are blocked.')
 
-    if provider == 'collaborative':
+    if provider in ('collaborative','collaborative-parallel'):
         from collaborative_ai import solve
-        return solve(prompt,ask=invoke_provider,timeout=timeout)
+        return solve(prompt,ask=invoke_provider,timeout=timeout,parallel=provider=='collaborative-parallel')
     if provider not in ('codex','claude','antigravity'):raise ValueError('Unsupported provider; local model execution is disabled')
     retries = 0  # Do not silently replay quota-consuming tasks.
     last_err = None
@@ -244,7 +244,7 @@ def run_12_agent_studio(brief, provider='local-deterministic', model='', project
     """Execute the 12-Role Multi-Agent Production Studio with Shared State & Decision Log."""
     if not 1 <= len(str(brief or '').strip()) <= 8000:
         raise ValueError('Enter production brief (1–8000 characters)')
-    if provider not in ('codex', 'claude', 'antigravity', 'collaborative', 'both', 'local-deterministic'):
+    if provider not in ('codex', 'claude', 'antigravity', 'collaborative', 'collaborative-parallel', 'both', 'local-deterministic'):
         raise ValueError('Unknown provider')
 
     if local_only and provider!='local-deterministic':raise PermissionError('Cloud collaboration is blocked in local-only mode')
@@ -282,9 +282,10 @@ def run_12_agent_studio(brief, provider='local-deterministic', model='', project
             ('Stage 2: Editing, Motion, Character & VFX', AGENT_ROLES_12[4:8]),
             ('Stage 3: Audio, Color, Arabic QA & Final Blueprint', AGENT_ROLES_12[8:12]),
         ]
-        for g_idx, (stage_name, group_roles) in enumerate(groups):
-            active_prov = ('claude','antigravity','codex')[g_idx] if provider=='collaborative' else (('claude' if g_idx % 2 == 0 else 'codex') if provider == 'both' else provider)
-            progress(f'{stage_name} ({active_prov})')
+        def run_group(g_idx,prior):
+            stage_name,group_roles=groups[g_idx]
+            active_prov = ('claude','antigravity','codex')[g_idx] if provider in ('collaborative','collaborative-parallel') else (('claude' if g_idx % 2 == 0 else 'codex') if provider == 'both' else provider)
+            if provider!='collaborative-parallel' or g_idx==2:progress(f'{stage_name} ({active_prov})')
             role_spec = [{'role': r[0], 'name': r[1], 'mandate': r[3]} for r in group_roles]
             is_final = (g_idx == len(groups) - 1)
             schema_hint = (
@@ -299,16 +300,17 @@ def run_12_agent_studio(brief, provider='local-deterministic', model='', project
             prompt = (
                 f'You are executing {stage_name} in Manarah AI Video Studio PRO Multi-Agent Studio.\n'
                 f'Roles in this stage: {json.dumps(role_spec, ensure_ascii=False)}\n'
-                f'Prior decisions: {json.dumps(decisions, ensure_ascii=False)[:12000]}\n'
+                f'Prior decisions: {json.dumps(prior, ensure_ascii=False)[:12000]}\n'
                 f'User brief: {brief}\n'
                 f'Return ONLY valid JSON matching: {schema_hint}\n'
                 'Prioritize high-craft Arabic educational clarity, RTL typography, and therapy-safe pacing. Select original-motion for a new diagram or typographic composition; Manim for a geometric explanation; Opus for titles. Never invent footage, paths, statistics or claims. No tools or code.'
             )
             res = ask(active_prov, prompt, model, local_only=local_only)
             returned = {d.get('role'): d.get('notes', '') for d in res.get('decisions', []) if isinstance(d, dict)}
-            if provider=='collaborative' and any(not isinstance(returned.get(r[0]),str) or not returned[r[0]].strip() for r in group_roles):raise ValueError('Incomplete agent handoff: '+active_prov)
+            if provider in ('collaborative','collaborative-parallel') and any(not isinstance(returned.get(r[0]),str) or not returned[r[0]].strip() for r in group_roles):raise ValueError('Incomplete agent handoff: '+active_prov)
+            rows=[]
             for role_id, role_en, role_ar, _ in group_roles:
-                decisions.append({
+                rows.append({
                     'role': role_id,
                     'titleEn': role_en,
                     'titleAr': role_ar,
@@ -316,10 +318,20 @@ def run_12_agent_studio(brief, provider='local-deterministic', model='', project
                     'notes': str(returned.get(role_id, res.get('notes', 'Reviewed and aligned with brief.')))[:1200],
                     'approved': True,
                 })
-            if is_final:
-                bp = res.get('blueprint')
-                if provider=='collaborative' and not isinstance(bp,dict):raise ValueError('Final agent did not provide a blueprint')
-                shared_state['blueprint'] = _validate_blueprint(bp) if isinstance(bp, dict) else _deterministic_blueprint(brief)
+            return rows,res.get('blueprint')
+        if provider=='collaborative-parallel':
+            from collaborative_ai import independent_pair
+            # Workers must not write concurrently to the line-delimited worker protocol.
+            progress('Claude and Antigravity: two independent planning tasks')
+            first,second=independent_pair(lambda:run_group(0,[]),lambda:run_group(1,[]))
+            decisions.extend(first[0]);decisions.extend(second[0])
+        else:
+            for index in (0,1):
+                rows,_=run_group(index,list(decisions));decisions.extend(rows)
+        rows,bp=run_group(2,list(decisions));decisions.extend(rows)
+        if provider in ('collaborative','collaborative-parallel') and not isinstance(bp,dict):raise ValueError('Final agent did not provide a blueprint')
+        shared_state['blueprint']=_validate_blueprint(bp) if isinstance(bp,dict) else _deterministic_blueprint(brief)
+        shared_state['executionMode']='parallel-handoff' if provider=='collaborative-parallel' else 'sequential-handoff'
 
     with _db() as conn:
         conn.execute(

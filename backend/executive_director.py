@@ -62,7 +62,7 @@ def plan_raw(project,brief,provider='local-deterministic',density=3,trim=False,t
     p=migrate_to_v2(project)
     if vision and therapy:raise PermissionError('Cloud image analysis is disabled for therapy-safe projects')
     if len(p['clips'])>200 or timeline_total_duration(p)>900: raise ValueError('Work in sections of at most 15 minutes')
-    if provider not in ('local-deterministic','codex','claude','antigravity','collaborative'): raise ValueError('Unsupported director provider')
+    if provider not in ('local-deterministic','codex','claude','antigravity','collaborative','collaborative-parallel'): raise ValueError('Unsupported director provider')
     # Legacy analyzer accepts standard presets; preserve final output format.
     source={**p,'preset':'landscape'}
     progress('Director: inspect source shots, silence and visual/audio metrics')
@@ -120,7 +120,7 @@ def plan_raw(project,brief,provider='local-deterministic',density=3,trim=False,t
 
 def plan_idea(brief,preset='landscape',provider='local-deterministic',progress=lambda s:None):
     if preset not in EXTENDED_PRESETS or not 1<=len(str(brief).strip())<=8000: raise ValueError('Enter a valid script or production brief')
-    if provider not in ('local-deterministic','codex','claude','antigravity','collaborative','both'): raise ValueError('Unsupported director provider')
+    if provider not in ('local-deterministic','codex','claude','antigravity','collaborative','collaborative-parallel','both'): raise ValueError('Unsupported director provider')
     if provider=='local-deterministic':
         # Do not invent educational/medical claims: use the user's supplied script verbatim.
         chunks=[' '.join(t.split()) for t in re.split(r'[\n]+',brief) if t.strip()]
@@ -264,6 +264,13 @@ def execute(plan,output,voice='',music=False,sfx=False,full_frame=False,encoder=
 
 def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_provider,progress,creative_model,character,keys,sound_options,stage,journal):
     output=new_output(output)
+    if encoder=='auto':
+        from manarah_mastering import encoder_inventory
+        choices=encoder_inventory(progress)
+        encoder=next((e for e in ('h264_qsv','h264_nvenc','h264_amf','libx264') if choices.get(e,{}).get('available')),None)
+        if not encoder:raise RuntimeError('No usable video encoder found')
+        progress('Verified final encoder: '+encoder)
+    if encoder not in ('libx264','h264_qsv','h264_nvenc','h264_amf'):raise ValueError('Unsupported encoder')
     if creative_model:validate_model(creative_model)
     if creative_model and plan.get('therapy',False):raise PermissionError('Cloud image review is disabled for therapy-safe projects')
     if plan.get('mode') not in ('idea','raw'): raise ValueError('Invalid director mode')

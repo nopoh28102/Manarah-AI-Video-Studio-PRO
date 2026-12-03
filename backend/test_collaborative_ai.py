@@ -46,3 +46,18 @@ class CollaborationTests(unittest.TestCase):
             r=execute(plan,Path(d)/'result.mp4')
             self.assertTrue(r['review']['decoded'])
             self.assertEqual(r['project']['clips'][0]['engineMetadata']['templateId'],'original-scene-v1')
+
+    def test_independent_parallel_workers_and_merge(self):
+        import threading
+        gate=threading.Barrier(2)
+        calls=[]
+        def ask(provider,prompt,**kw):
+            if provider!='codex':
+                gate.wait(timeout=5)
+                calls.append(provider)
+                return {'notes':provider+' handoff'}
+            self.assertEqual(set(calls),{'claude','antigravity'})
+            self.assertIn('claude handoff',prompt)
+            self.assertIn('antigravity handoff',prompt)
+            return {'commands':[]}
+        self.assertEqual(solve('task',ask,parallel=True),{'commands':[]})

@@ -69,7 +69,7 @@ def plan(brief,preset,seconds,provider='local-deterministic',model=''):
             'All coordinates and dimensions normalized. 2–8 increasing keyframes per element, 1–24 elements. Text <= 120 chars. '
             'Do not invent claims or statistics. Build visually coherent typography and diagram elements. '
             +json.dumps({'brief':brief,'preset':preset,'duration':seconds},ensure_ascii=False))
-    if provider not in ('codex','claude','antigravity','collaborative'):raise ValueError('Unknown motion planner')
+    if provider not in ('codex','claude','antigravity','collaborative','collaborative-parallel'):raise ValueError('Unknown motion planner')
     raw=invoke_provider(provider,prompt,model=model,retries=0)
     raw['preset']=preset;raw['duration']=seconds
     return validate(raw)
