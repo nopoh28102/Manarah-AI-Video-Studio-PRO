@@ -613,6 +613,7 @@ def render_v2(project, output, encoder='libx264', progress=lambda s: None):
         fc = []
         cur_v = '0:v:0'
         audio_inputs = ['0:a:0']
+        effects_inputs = []
         in_idx = 1
 
         for l in active_layers:
@@ -668,7 +669,8 @@ def render_v2(project, output, encoder='libx264', progress=lambda s: None):
                 any_audio = True
                 comp_args += ['-i', str(lp)]
                 delay = round(start * 1000)
-                vol = _finite(l.get('volume', 0.8), 0.8, 0.0, 2.0)
+                trk = _track_state(p, l.get('trackId', ''))
+                vol = _finite(l.get('volume', 0.8), 0.8, 0.0, 2.0) * _finite(trk.get('volume',1.0),1.0,0.0,2.0)
                 afin = _finite(l.get('fadeIn', 0.0), 0.0, 0.0, length * 0.45)
                 afout = _finite(l.get('fadeOut', 0.0), 0.0, 0.0, length * 0.45)
                 achain = [f'[{in_idx}:a:0]atrim=duration={length:.4f}', 'asetpts=PTS-STARTPTS', 'aresample=48000', 'aformat=channel_layouts=stereo', f'volume={vol:.4f}']
@@ -678,7 +680,7 @@ def render_v2(project, output, encoder='libx264', progress=lambda s: None):
                     achain.append(f'afade=t=out:st={max(0.0, length - afout):.3f}:d={afout:.3f}')
                 achain.append(f'adelay={delay}:all=1')
                 fc.append(','.join(achain) + f'[a{in_idx}]')
-                audio_inputs.append(f'a{in_idx}')
+                (effects_inputs if l.get('trackId')=='trk-ai-sfx' else audio_inputs).append(f'a{in_idx}')
                 in_idx += 1
 
         # Add music bed with optional sidechain ducking
@@ -725,6 +727,11 @@ def render_v2(project, output, encoder='libx264', progress=lambda s: None):
             final_a = 'afinal'
         else:
             final_a = voice_bus
+
+        # Mix generated SFX after music ducking so they do not drive the speech detector.
+        if effects_inputs:
+            fc.append(''.join(f'[{x}]' for x in [final_a,*effects_inputs]) + f'amix=inputs={1+len(effects_inputs)}:duration=first:normalize=0,alimiter=limit=0.95[a_with_sfx]')
+            final_a='a_with_sfx'
 
         # Video encoder options
         enc_opts = {

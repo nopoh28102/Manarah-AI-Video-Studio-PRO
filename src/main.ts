@@ -70,7 +70,7 @@ const allowed = new Set<string>();
 const operations = new Set([
   'probe', 'inventory', 'render', 'render_v2', 'motion', 'analyze', 'plan', 'reference', 'review',
   'effect', 'voice', 'transcribe', 'comfy', 'blender', 'hyperframes', 'remotion', 'openmontage',
-  'weftcut', 'mcp_list', 'mcp_call', 'project_save', 'project_list', 'project_load', 'eleven_login', 'gemini_login',
+  'weftcut', 'mcp_list', 'mcp_call', 'project_save', 'project_list', 'project_load', 'eleven_login', 'agy_login', 'agy_test',
   'neural', 'install', 'preview', 'template', 'batch', 'prepare', 'story_draft', 'story_produce',
   'character_animate', 'character_generate', 'character_profile_save', 'character_profile_list',
   'captions_read', 'captions_save', 'captions_retime', 'captions_project', 'audio_measure',
@@ -91,6 +91,7 @@ const operations = new Set([
   // Viral Reels Engine, SFX Library, 99Sounds Packs, Opus Motion Library & Auto Sound Design
   'sfx_catalog', 'sfx_pack_register', 'sfx_pack_list', 'sfx_browse', 'auto_sfx',
   'viral_catalog', 'viral_scene_html', 'viral_reel_assemble',
+  'eleven_voice_library', 'eleven_voice_design', 'eleven_voice_save',
   'director_plan_raw', 'director_plan_idea', 'director_blueprint', 'director_execute', 'director_stock_candidates',
   'commercial_stock_status', 'commercial_stock_search', 'commercial_stock_import', 'manim_status', 'manim_render', 'scientific_review', 'scientific_review_batch',
   'visual_plan', 'visual_render', 'visual_stock_search', 'visual_stock_import',
@@ -194,7 +195,7 @@ function worker(op: string, data: any) {
           ...(process.platform === 'win32' ? [path.join(process.env.USERPROFILE || '', '.local', 'bin')] : []),
           process.env.PATH || '',
         ].filter(Boolean).join(path.delimiter),
-        ...(voiceKey && ['voice', 'story_produce', 'one_prompt_produce', 'director_execute'].includes(op) ? { ELEVENLABS_API_KEY: voiceKey } : {}),
+        ...(voiceKey && ['voice', 'story_produce', 'one_prompt_produce', 'director_execute', 'eleven_voice_library', 'eleven_voice_design', 'eleven_voice_save'].includes(op) ? { ELEVENLABS_API_KEY: voiceKey } : {}),
         MANARAH_ENGINE_SETUP: app.isPackaged
           ? path.join(root, 'setup-engines.ps1')
           : path.join(app.getAppPath(), 'build', 'setup-engines.ps1'),
@@ -269,6 +270,12 @@ function worker(op: string, data: any) {
           for (const scene of value.scenes) {
             if (!scene.output || !isManagedMotionPath(scene.output) || !existsSync(scene.output)) throw Error('Invalid managed visual output');
             scene.media = register(scene.output);
+          }
+        }
+        if (op === 'eleven_voice_design' && Array.isArray(value?.previews)) {
+          for (const v of value.previews) {
+            if (!v.output || !isManagedMotionPath(v.output) || !existsSync(v.output)) throw Error('Invalid managed audio preview');
+            v.media = register(v.output);
           }
         }
         if (op === 'director_execute' && value?.project) {

@@ -67,7 +67,7 @@ def provider_capabilities():
 
     codex_p = _find_tool('codex')
     claude_p = _find_tool('claude')
-    gemini_p = _find_tool('gemini')
+    agy_p = _find_tool('agy')
     eleven_p = _find_tool('elevenlabs')
 
     providers = {
@@ -87,13 +87,13 @@ def provider_capabilities():
             'paidApiKeyRequired': False,
             'privacyNote': 'Sends text brief/metadata to Anthropic Claude Code under your signed-in account.',
         },
-        'gemini': {
-            'installed': bool(gemini_p),
-            'path': gemini_p,
+        'antigravity': {
+            'installed': bool(agy_p),
+            'path': agy_p,
             'tier': 'cloud-cli',
             'authMode': 'official-cli-session',
             'paidApiKeyRequired': False,
-            'privacyNote': 'Sends text brief/metadata to Gemini CLI under your signed-in account.',
+            'privacyNote': 'Delegates production-planning tasks to the official Antigravity CLI under your configured account.',
         },
         'ollama': {
             'installed': bool(_find_tool('ollama')),
@@ -131,11 +131,15 @@ def provider_capabilities():
 
 def invoke_provider(provider, prompt, model='', timeout=240, retries=1, local_only=False):
     """Unified Provider Abstraction Layer with privacy guard, timeout, retry, and strict JSON parse."""
+    if provider == 'gemini':
+        raise ValueError('Gemini CLI was replaced; choose Antigravity and sign in explicitly.')
     if provider == 'local-deterministic':
         return {'notes': 'Local deterministic mode active.'}
     if local_only and provider not in ('ollama', 'local-deterministic'):
         raise PermissionError('Local-only privacy mode is active; cloud providers are blocked.')
 
+    if provider == 'antigravity':
+        retries = 0  # Never auto-retry account/quota failures.
     last_err = None
     for attempt in range(max(1, int(retries) + 1)):
         try:
@@ -160,14 +164,9 @@ def invoke_provider(provider, prompt, model='', timeout=240, retries=1, local_on
                 if p.returncode:
                     raise RuntimeError('claude failed: ' + (p.stderr or p.stdout)[-1000:])
                 raw = p.stdout
-            elif provider == 'gemini':
-                args = [tool('gemini'), '-p', 'Return valid JSON only.', '--approval-mode', 'plan']
-                env = {k: v for k, v in os.environ.items() if k != 'ELEVENLABS_API_KEY'}
-                with tempfile.TemporaryDirectory(prefix='gemini-run-') as tmp:
-                    p = subprocess.run(args, input=prompt, cwd=tmp, env=env, capture_output=True, encoding='utf-8', errors='replace', timeout=timeout)
-                if p.returncode:
-                    raise RuntimeError('gemini failed: ' + (p.stderr or p.stdout)[-1000:])
-                raw = p.stdout
+            elif provider == 'antigravity':
+                from antigravity_agent import run_task
+                return run_task(prompt,model,timeout)
             else:
                 raise ValueError(f'Unknown provider: {provider}')
 
@@ -252,7 +251,7 @@ def run_12_agent_studio(brief, provider='local-deterministic', model='', project
     """Execute the 12-Role Multi-Agent Production Studio with Shared State & Decision Log."""
     if not 1 <= len(str(brief or '').strip()) <= 8000:
         raise ValueError('Enter production brief (1–8000 characters)')
-    if provider not in ('codex', 'claude', 'gemini', 'ollama', 'both', 'local-deterministic'):
+    if provider not in ('codex', 'claude', 'antigravity', 'ollama', 'both', 'local-deterministic'):
         raise ValueError('Unknown provider')
 
     session_id = uuid.uuid4().hex[:12]

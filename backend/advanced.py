@@ -45,12 +45,12 @@ def eleven_login():
     run([tool('elevenlabs'),'auth','login'],timeout=300)
     return {'message':'Official CLI login completed. Credentials remain in CLI keyring.'}
 
-def gemini_login():
-    exe=tool('gemini')
+def agy_login():
+    exe=tool('agy')
     if os.name!='nt':
-        raise RuntimeError('Run `gemini` in your terminal to complete Google OAuth sign-in.')
-    p=subprocess.Popen(['cmd.exe','/k',f'"{exe}"'],creationflags=subprocess.CREATE_NEW_CONSOLE)
-    return {'pid':p.pid,'message':'Opened official Gemini CLI terminal. Sign in with your Google account, then click Refresh Inventory.'}
+        raise RuntimeError('Run agy in your terminal to complete Google OAuth sign-in.')
+    p=subprocess.Popen([exe],creationflags=subprocess.CREATE_NEW_CONSOLE)
+    return {'pid':p.pid,'message':'Opened official Antigravity CLI. Sign in with Google, then use Test Connection.'}
 
 def eleven_cli_voice(text,voice,output):
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,80}',voice) or not 1<=len(text)<=5000: raise ValueError('Invalid text or voice')

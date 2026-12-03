@@ -167,8 +167,6 @@ def _cli_session_present(kind):
         return (home / '.codex' / 'auth.json').is_file() or bool(os.environ.get('OPENAI_API_KEY'))
     if kind == 'claude':
         return (home / '.claude' / '.credentials.json').is_file() or (home / '.claude.json').is_file() or bool(os.environ.get('ANTHROPIC_API_KEY'))
-    if kind == 'gemini':
-        return (home / '.gemini' / 'oauth_creds.json').is_file() or (home / '.gemini' / 'google_accounts.json').is_file() or bool(os.environ.get('GEMINI_API_KEY'))
     return False
 
 
@@ -242,7 +240,7 @@ def engine_manager_status():
 
     codex_path = resolve_path('codex', ['codex'], ['Programs/OpenAI/Codex/bin/codex.exe', 'codex.cmd'])
     claude_path = resolve_path('claude', ['claude'], ['claude.exe', 'claude.cmd'])
-    gemini_path = resolve_path('gemini', ['gemini'], ['gemini.cmd', 'gemini.exe'])
+    agy_path = resolve_path('agy', ['agy'], ['agy/bin/agy.exe', 'agy.exe'])
     ollama_path = resolve_path('ollama', ['ollama'], ['Programs/Ollama/ollama.exe'])
     hf_path = resolve_path('hyperframes', ['hyperframes'], ['hyperframes.cmd', 'hyperframes.exe'])
 
@@ -250,7 +248,6 @@ def engine_manager_status():
     eleven_authed = _check_elevenlabs_auth(eleven_path)
     codex_authed = bool(codex_path) and _cli_session_present('codex')
     claude_authed = bool(claude_path) and _cli_session_present('claude')
-    gemini_authed = bool(gemini_path) and _cli_session_present('gemini')
     df_path = resolve_path('deepfilter', ['deep-filter'])
     demucs_path = resolve_path('demucs', ['demucs'])
 
@@ -270,7 +267,7 @@ def engine_manager_status():
         # 2. AI & Motion Engines
         item('codex', 'OpenAI Codex CLI', 'AI & Motion Engines', codex_path, 'ready' if codex_authed else ('installed' if codex_path else 'missing'), 30, 'Apache-2.0', 'tools', 'Authenticated official session ready.' if codex_authed else 'Installed; run codex login to authenticate.'),
         item('claude', 'Anthropic Claude Code', 'AI & Motion Engines', claude_path, 'ready' if claude_authed else ('installed' if claude_path else 'missing'), 35, 'Commercial CLI', 'tools', 'Authenticated official session ready.' if claude_authed else 'Installed; run claude to authenticate.'),
-        item('gemini', 'Google Gemini CLI', 'AI & Motion Engines', gemini_path, 'ready' if gemini_authed else ('login_required' if gemini_path else 'missing'), 25, 'Apache-2.0', 'gemini_login', 'Authenticated official session ready.' if gemini_authed else 'CLI installed — click Sign In (Google) to complete OAuth login.'),
+        item('agy', 'Google Antigravity CLI', 'AI & Motion Engines', agy_path, 'installed' if agy_path else 'missing', 0, 'Google terms', 'CLI detected; sign in if needed, then Test Connection to verify the current account.' if agy_path else 'Install official Antigravity CLI (agy), then sign in with Google.'),
         item('ollama', 'Ollama Local LLM/VLM (Excluded / Optional)', 'AI & Motion Engines', ollama_path, 'ready' if (ollama_tags and ollama_tags.get('models')) else ('excluded' if not ollama_path else 'model_required'), 750, 'MIT', 'optional', 'Optional local LLM (excluded by user preference for low-RAM devices).'),
         item('hyperframes', 'HyperFrames Motion Engine', 'AI & Motion Engines', hf_path, 'ready' if hf_path else 'installed', 120, 'Apache-2.0', 'tools', 'HyperFrames CLI + Built-in Chromium GSAP Offscreen Renderer ready.'),
         item('opus-motion', 'Opus Motion Library (617 Motions)', 'AI & Motion Engines', opus.get('path', ''), 'ready' if opus.get('ready') else ('installed' if opus.get('installed') else 'missing'), 380, 'MIT', 'custom_path', f"{opus['counts']['motions']} motions · {opus['counts']['styles']} styles · {opus['counts']['transitions']} transitions · {opus['counts']['recipes']} recipes." if opus.get('ready') else '616+ Remotion/React motions + 97 transitions + 148 styles + MCP.'),
@@ -278,7 +275,7 @@ def engine_manager_status():
 
         # 3. Audio Models
         item('sfx-library', 'Manarah + 99Sounds SFX & Loops', 'Audio Models', sound_packs[0]['folder'] if sound_packs else str(Path(__file__).resolve().parent.parent / 'assets' / 'sfx'), 'ready', 4, 'Royalty-Free / Bundled', 'sfx_pack', f'{bundled_sfx} built-in studio SFX/loops + {ext_wavs} indexed external WAVs across {len(sound_packs)} pack(s).'),
-        item('elevenlabs', 'ElevenLabs Official CLI', 'Audio Models', eleven_path, 'ready' if eleven_authed else ('login_required' if eleven_path else 'missing'), 20, 'MIT / Paid API', 'eleven_login', 'Authenticated & ready for narration.' if eleven_authed else 'CLI installed — click Sign In (OAuth) to authenticate.'),
+        item('elevenlabs', 'ElevenLabs Official CLI', 'Audio Models', eleven_path, 'ready' if eleven_authed else ('login_required' if eleven_path else 'missing'), 20, 'MIT / Paid API', 'eleven_login', 'Authenticated; narration, music and sound effects depend on your plan and CLI version.' if eleven_authed else 'CLI installed — click Sign In (OAuth) to authenticate.'),
         item('faster-whisper', 'Faster-Whisper (Arabic ASR)', 'Audio Models', stt.get('python', ''), 'ready' if stt.get('ready') else 'missing', 480, 'MIT', 'speech_install', 'Isolated local venv; model downloads on first transcription.'),
         item('deepfilter', 'DeepFilterNet', 'Audio Models', df_path, 'ready' if df_path else 'missing', 90, 'MIT/Apache-2.0', 'custom_path', 'Neural speech denoising executable.'),
         item('demucs', 'Demucs Voice Isolation', 'Audio Models', demucs_path, 'ready' if demucs_path else 'missing', 420, 'MIT', 'custom_path', 'Separates vocals from music/background.'),

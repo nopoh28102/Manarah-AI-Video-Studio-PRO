@@ -30,6 +30,7 @@ from pro_engines import animate_character_pro
 from director_creative import validate_model, compare, grade_alternative
 from director_camera import detect as detect_camera
 from intelligence_pro import analyze_reference_style
+import sound_director
 
 ROUTES=('auto','motion','manim-2d','manim-network','manim-orbit','opus-title','local-media','stock','remotion','blender','mesh-3d','comfy','character-2d','musetalk')
 KEYS=('PIXABAY_API_KEY','PEXELS_API_KEY','ELEVENLABS_API_KEY')
@@ -59,7 +60,7 @@ def simple(project):
 def plan_raw(project,brief,provider='local-deterministic',density=3,trim=False,transcribe=False,therapy=True,vision='',progress=lambda s:None,camera_python='',reference=''):
     p=migrate_to_v2(project)
     if len(p['clips'])>200 or timeline_total_duration(p)>900: raise ValueError('Work in sections of at most 15 minutes')
-    if provider not in ('local-deterministic','codex','claude','gemini'): raise ValueError('Unsupported director provider')
+    if provider not in ('local-deterministic','codex','claude','antigravity'): raise ValueError('Unsupported director provider')
     # Legacy analyzer accepts standard presets; preserve final output format.
     source={**p,'preset':'landscape'}
     progress('Director: inspect source shots, silence and visual/audio metrics')
@@ -117,7 +118,7 @@ def plan_raw(project,brief,provider='local-deterministic',density=3,trim=False,t
 
 def plan_idea(brief,preset='landscape',provider='local-deterministic',progress=lambda s:None):
     if preset not in EXTENDED_PRESETS or not 1<=len(str(brief).strip())<=8000: raise ValueError('Enter a valid script or production brief')
-    if provider not in ('local-deterministic','codex','claude','gemini','both'): raise ValueError('Unsupported director provider')
+    if provider not in ('local-deterministic','codex','claude','antigravity','both'): raise ValueError('Unsupported director provider')
     if provider=='local-deterministic':
         # Do not invent educational/medical claims: use the user's supplied script verbatim.
         chunks=[' '.join(t.split()) for t in re.split(r'[\n]+',brief) if t.strip()]
@@ -228,19 +229,20 @@ def _add_sound(p,stage,events,bed,progress):
         src=Path(get_sfx_path('ambient_edu_pad')); target=stage/('music'+src.suffix)
         shutil.copyfile(src,target);p['music']=str(target);p['music_volume']=.07
         p['audioMaster']['ducking']=True
-    for t,sound,volume in events[:24]:
+    for event in events[:24]:
+        t,sound,volume=event[:3]
         if not 0<=t<total-.15: continue
         src=Path(get_sfx_path(sound)); dst=stage/('cue-'+uuid.uuid4().hex+src.suffix)
         shutil.copyfile(src,dst)
         length=min(duration(probe(dst)),total-t)
         if length>=.1:p['layers'].append({'kind':'audio','path':str(dst),'start':t,'duration':length,'volume':volume,'trackId':'trk-audio-1'})
 
-def execute(plan,output,voice='',music=False,sfx=False,full_frame=False,encoder='libx264',science=False,science_provider='local-deterministic',progress=lambda s:None,creative_model='',character=None):
+def execute(plan,output,voice='',music=False,sfx=False,full_frame=False,encoder='libx264',science=False,science_provider='local-deterministic',progress=lambda s:None,creative_model='',character=None,sound_options=None):
     keys={k:os.environ.get(k) for k in KEYS}
     with scoped_keys((),keys):
-        return _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_provider,progress,creative_model,character,keys)
+        return _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_provider,progress,creative_model,character,keys,sound_options)
 
-def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_provider,progress,creative_model,character,keys):
+def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_provider,progress,creative_model,character,keys,sound_options):
     output=new_output(output)
     if creative_model:validate_model(creative_model)
     if plan.get('mode') not in ('idea','raw'): raise ValueError('Invalid director mode')
@@ -252,6 +254,10 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
         raise ValueError('Character dialogue routes are available in idea mode only')
     p=migrate_to_v2(plan['project']); preset=p['preset']
     if preset not in EXTENDED_PRESETS: raise ValueError('Invalid preset')
+    sound_opts=sound_director.settings(sound_options if music or sfx else None)
+    if sound_opts['mode']!='local' and (music or sfx):
+        if plan.get('therapy',False) and sound_opts['mode']=='video':raise ValueError('Do not upload therapy footage; use local or prompt-only sound design')
+        sound_director.preflight(p,sound_opts,music,sfx)
     stage=root(); decisions=[]; events=[]; cues=[]; notes=[]
     def log(stage_name,**data):
         decisions.append({'stage':stage_name,**data})
@@ -274,13 +280,15 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
         progress(f'Director scene {i+1}/{len(scenes)}')
         narration=clean(s.get('narration'),600)
         audio=None
-        if plan['mode']=='idea' and voice and narration:
-            if not re.fullmatch(r'[A-Za-z0-9_-]{1,80}',voice): raise ValueError('Invalid voice ID')
+        scene_voice=s.get('voiceId') or voice
+        if scene_voice and not re.fullmatch(r'[A-Za-z0-9_-]{1,80}',scene_voice):raise ValueError('Invalid voice ID')
+        if plan['mode']=='idea' and scene_voice and narration:
+            if not re.fullmatch(r'[A-Za-z0-9_-]{1,80}',scene_voice): raise ValueError('Invalid voice ID')
             from providers import eleven_voice
             from advanced import eleven_cli_voice
             audio=stage/('voice-'+str(i)+'.mp3')
             with scoped_keys(('ELEVENLABS_API_KEY',),keys):
-                (eleven_voice if os.environ.get('ELEVENLABS_API_KEY') else eleven_cli_voice)(narration,voice,audio)
+                (eleven_voice if os.environ.get('ELEVENLABS_API_KEY') else eleven_cli_voice)(narration,scene_voice,audio)
             seconds=max(seconds,duration(probe(audio))+.15)
             if seconds>60: raise ValueError('Narration exceeds 60 seconds; shorten the scene')
         requested=s.get('route','auto')
@@ -321,7 +329,7 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
             if audio:
                 ad=duration(probe(audio))
                 if ad>actual+.1: raise RuntimeError('Narration would be truncated; regenerate scene')
-                p['layers'].append({'kind':'audio','path':str(audio),'start':start,'duration':min(ad,actual),'volume':.9})
+                p['layers'].append({'kind':'audio','path':str(audio),'start':start,'duration':min(ad,actual),'volume':.9,'label':'Voice-over','trackId':sound_director.add_track(p,'voice')})
             if narration: cues.append({'start':start,'end':start+actual,'text':narration})
             total+=actual
         else:
@@ -333,11 +341,16 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
         elif renderer=='opus-motion-library':sound,volume='whoosh_fast',.12
         elif renderer in ('manim','manim-deterministic-motion'):sound,volume='ding_highlight',.08
         else:sound,volume='pop_soft',.10
-        events.append((start,sound,volume))
+        events.append((start,sound,volume,clean(s.get('sfxPrompt'),500)))
         log('scene',scene=i,requested=requested,renderer=v.get('renderer','motion'),start=start,duration=min(actual,seconds))
     if cues:
         dest=stage/'captions.srt';save_srt(cues,dest);p['subtitles']=str(dest)
-    if music or sfx:_add_sound(p,stage,events if sfx else [],music,progress)
+    if music or sfx:
+        if sound_opts['mode']=='local':_add_sound(p,stage,events if sfx else [],music,progress)
+        else:
+            with scoped_keys(('ELEVENLABS_API_KEY',),keys):
+                report=sound_director.apply(p,stage,sound_opts,music,sfx,events,plan.get('brief',''),progress)
+            log('sound-design',**report)
     p=migrate_to_v2(p)
     # Keep project editable; quality loop may select a post-render audio correction, reported explicitly.
     progress('Director: assemble timeline, render, measure and repair')

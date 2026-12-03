@@ -89,6 +89,24 @@ if ($IncludeTools) {
         if ($LASTEXITCODE -ne 0) {Write-Log "$($item.Name): npm failed ($LASTEXITCODE)";$failures++}
         Refresh-Path
     }
+    # Official Antigravity native installer; skip even when current PATH is stale.
+    $agyExe=Join-Path $env:LOCALAPPDATA 'agy\bin\agy.exe'
+    if ((Get-Command agy.exe -ErrorAction SilentlyContinue) -or (Test-Path -LiteralPath $agyExe -PathType Leaf)) {
+        Write-Log 'Antigravity CLI: existing executable; skipped'
+    } elseif ($DetectOnly) {Write-Log 'Antigravity CLI: missing'}
+    else {
+        $agyInstaller=Join-Path $logDir ('agy-install-'+[guid]::NewGuid().ToString()+'.ps1')
+        try {
+            Write-Log 'Antigravity CLI: installing from official Google endpoint'
+            Invoke-WebRequest -UseBasicParsing -Uri 'https://antigravity.google/cli/install.ps1' -OutFile $agyInstaller -ErrorAction Stop
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $agyInstaller
+            $agyExit=$LASTEXITCODE
+            Refresh-Path
+            if ($agyExit -ne 0 -or (!(Get-Command agy.exe -ErrorAction SilentlyContinue) -and !(Test-Path -LiteralPath $agyExe -PathType Leaf))) { $failures++;Write-Log 'Antigravity CLI installation not verified' }
+            else { Write-Log 'Antigravity CLI installed; sign in separately' }
+        } catch { $failures++;Write-Log 'Antigravity installation failed; use official setup guide' }
+        finally { Remove-Item -LiteralPath $agyInstaller -Force -ErrorAction SilentlyContinue }
+    }
     # Install Remotion in a managed workspace, not in the user's existing projects.
     $motion=Join-Path $env:LOCALAPPDATA 'ManarahStudio\engines\remotion'
     $manifest=Join-Path $motion 'package.json'

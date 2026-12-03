@@ -22,6 +22,7 @@ interface WorkspacePanelsProps {
   onRunJob: <T = any>(op: string, data: any, onDone?: (r: T) => void) => Promise<T | undefined>;
   onIngestRendered: (r: any, label?: string) => void;
   onDirectorResult: (r: any) => void;
+  onIngestAudio: (r: any) => void;
   onIngestVisuals: (r: any, fullFrame: boolean) => void;
   onSetMotionHtml: (html: string) => void;
   onLoadProject: (p: ProjectV2, name?: string) => void;
@@ -44,6 +45,13 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
   const [directorTrim,setDirectorTrim] = useState(false);
   const [directorSTT,setDirectorSTT] = useState(false);
   const [directorTherapy,setDirectorTherapy] = useState(true);
+  const [soundMode,setSoundMode] = useState('local');
+  const [soundReference,setSoundReference] = useState('');
+  const [soundPrompt,setSoundPrompt] = useState('');
+  const [soundBudget,setSoundBudget] = useState(6);
+  const [soundMusicVolume,setSoundMusicVolume] = useState(.10);
+  const [soundSfxVolume,setSoundSfxVolume] = useState(.16);
+  const [soundApproved,setSoundApproved] = useState(false);
   const [directorMusic,setDirectorMusic] = useState(false);
   const [directorSfx,setDirectorSfx] = useState(false);
   const [directorFull,setDirectorFull] = useState(false);
@@ -120,6 +128,12 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
   const [brandKits, setBrandKits] = useState<any[]>([]);
 
   // Audio & Voice
+  const [voiceQuery,setVoiceQuery] = useState('');
+  const [voiceLibrary,setVoiceLibrary] = useState<any[]>([]);
+  const [voiceDesc,setVoiceDesc] = useState('');
+  const [voicePreviewText,setVoicePreviewText] = useState('');
+  const [voiceDesign,setVoiceDesign] = useState<any>(null);
+  const [voiceName,setVoiceName] = useState('');
   const [voiceId, setVoiceId] = useState('');
   const [voiceText, setVoiceText] = useState('');
   const [voiceSecret, setVoiceSecret] = useState('');
@@ -316,7 +330,7 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
           <p>{tr('خطة واحدة قابلة للمراجعة ثم تنفيذ ورندر المشروع.','One reviewable plan, then execute and render the editable project.')}</p>
           <select value={directorMode} disabled={p.busy} onChange={e=>{setDirectorMode(e.target.value);setDirectorPlan(null);setDirectorApproved(false);}}><option value="raw">{tr('مونتاج الفيديو الحالي','Edit current video')}</option><option value="idea">{tr('إنتاج من السيناريو أو الفكرة','Produce from script or idea')}</option></select>
           <textarea value={directorBrief} maxLength={8000} placeholder={tr('الهدف الإخراجي أو السيناريو؛ في الوضع المحلي كل فقرة مشهد','Creative brief or script; offline mode uses one scene per paragraph')} disabled={p.busy} onChange={e=>{setDirectorBrief(e.target.value);setDirectorPlan(null);setDirectorApproved(false);}}/>
-          <select value={directorProvider} disabled={p.busy} onChange={e=>{setDirectorProvider(e.target.value);setDirectorPlan(null);setDirectorApproved(false);}}><option value="local-deterministic">{tr('محلي — قواعد ونص المستخدم','Offline rules / supplied script')}</option><option value="codex">Codex CLI</option><option value="claude">Claude CLI</option><option value="gemini">Gemini CLI</option></select>
+          <select value={directorProvider} disabled={p.busy} onChange={e=>{setDirectorProvider(e.target.value);setDirectorPlan(null);setDirectorApproved(false);}}><option value="local-deterministic">{tr('محلي — قواعد ونص المستخدم','Offline rules / supplied script')}</option><option value="codex">Codex CLI</option><option value="claude">Claude CLI</option><option value="antigravity">Antigravity CLI (agy)</option></select>
           {directorMode==='raw'&&<><label className="check-row"><input type="checkbox" checked={directorTrim} disabled={p.busy} onChange={e=>{setDirectorTrim(e.target.checked);setDirectorPlan(null);}}/>{tr('قص الصمت الطويل بحذر','Conservative long silence trimming')}</label><label className="check-row"><input type="checkbox" checked={directorTherapy} disabled={p.busy} onChange={e=>{setDirectorTherapy(e.target.checked);setDirectorPlan(null);}}/>{tr('حماية فترات الانتظار العلاجية','Protect therapeutic pauses')}</label><label className="check-row"><input type="checkbox" checked={directorSTT} disabled={p.busy} onChange={e=>{setDirectorSTT(e.target.checked);setDirectorPlan(null);}}/>{tr('تفريغ الصوت محلياً إذا لم توجد ترجمة','Local transcription if no captions')}</label><input value={directorVision} disabled={p.busy} placeholder={tr('نموذج رؤية Ollama محلي (اختياري)','Local Ollama vision model (optional)')} onChange={e=>{setDirectorVision(e.target.value);setDirectorPlan(null);}}/></>}
           {directorMode==='raw'&&<div className="mini-card">
             <button disabled={p.busy||directorTherapy} onClick={async()=>{const a=await pickOne('exe');if(a){setDirectorCamera(a.path);setDirectorPlan(null);}}}>{directorCamera||tr('اختياري: Python مزود بـ OpenCV لتتبع الوجه','Optional: choose Python with OpenCV for face reframing')}</button>
@@ -336,6 +350,8 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
               <select value={s.route} disabled={p.busy} onChange={e=>{setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,route:e.target.value}:x)}));}}><option value="auto">Auto router</option><option value="motion">HyperFrames</option><option value="manim-2d">Manim 2D</option><option value="manim-network">Manim 3D network</option><option value="manim-orbit">Manim 3D orbit</option><option value="opus-title">Opus title</option><option value="local-media">Local B-roll</option><option value="stock">Selected stock result</option><option value="remotion">Trusted Remotion project</option><option value="blender">Blender scene</option><option value="mesh-3d">GLB mesh turntable</option><option value="comfy">Trusted ComfyUI workflow</option>{directorMode==='idea'&&<><option value="character-2d">Consistent 2D character</option><option value="musetalk">MuseTalk lip sync</option></>}</select>
               <textarea value={(s.items||[]).join('\n')} disabled={p.busy} placeholder={tr('النقاط البصرية','Visual points')} onChange={e=>{setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,items:e.target.value.split('\n').slice(0,3)}:x)}));}}/>
               {directorMode==='idea'&&<textarea value={s.narration||''} maxLength={600} disabled={p.busy} placeholder={tr('نص التعليق الصوتي','Narration')} onChange={e=>{setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,narration:e.target.value}:x)}));}}/>}
+              {soundMode==='compose'&&directorSfx&&<input value={s.sfxPrompt||''} maxLength={500} disabled={p.busy} placeholder={tr('وصف مؤثر صوتي خاص بالمشهد (اختياري)','Optional custom sound effect for this scene')} onChange={e=>{setDirectorApproved(false);setSoundApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,sfxPrompt:e.target.value}:x)}));}}/>}
+              {directorMode==='idea'&&<input value={s.voiceId||''} disabled={p.busy} placeholder="Optional scene Voice ID" onChange={e=>{setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,voiceId:e.target.value}:x)}));}}/>}
               {['remotion','blender','mesh-3d','comfy','character-2d','musetalk'].includes(s.route)&&<small>{tr('محرك خارجي؛ اختر ملفات موثوقة ومصرحاً باستخدامها.','External engine: select trusted, authorized assets/workflows.')}</small>}
               {s.route==='remotion'&&<><button disabled={p.busy} onClick={async()=>{const a=await pickOne('folder');if(a){setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,folder:a.path}:x)}));}}}>{s.folder||'Choose Remotion project'}</button>{['entry','composition'].map(k=><input key={k} value={s[k]||''} disabled={p.busy} placeholder={k} onChange={e=>{setDirectorApproved(false);setDirectorPlan((v:any)=>({...v,scenes:v.scenes.map((x:any,j:number)=>i===j?{...x,[k]:e.target.value}:x)}));}}/>)}</>}
               {['blender','mesh-3d','comfy','character-2d','musetalk'].includes(s.route)&&<button disabled={p.busy} onClick={async()=>{
@@ -360,10 +376,32 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
               <small>2D: aligned reference/expression images. MuseTalk: reference + installed checkout + Python executable.</small>
             </div>}
             <label>{tr('نموذج رؤية محلي للمراجعة الفنية ومقارنة البدائل (اختياري)','Optional local vision model for artistic comparison/repair')}<input value={directorCreative} disabled={p.busy} placeholder="Local Ollama vision model" onChange={e=>{setDirectorCreative(e.target.value);setDirectorApproved(false);}}/></label>
+            {directorMode==='idea'&&<small>{tr('اختر Voice ID افتراضياً للراوي. يمكن تخصيص صوت مختلف لكل مشهد.','Choose a default narrator Voice ID; individual scenes can override it.')}</small>}
             {directorMode==='idea'&&<input value={directorVoice} disabled={p.busy} placeholder={tr('ElevenLabs Voice ID (اختياري؛ يستهلك الرصيد)','ElevenLabs voice ID (optional; consumes credits)')} onChange={e=>{setDirectorVoice(e.target.value);setDirectorApproved(false);}}/>}
             {[{label:tr('موسيقى هادئة','Quiet music bed'),v:directorMusic,set:setDirectorMusic},{label:tr('مؤثرات صوتية متزامنة','Timed SFX'),v:directorSfx,set:setDirectorSfx},{label:tr('شروحات ملء الشاشة','Full-frame inserts'),v:directorFull,set:setDirectorFull},{label:tr('مراجعة أدلة علمية (بحث خارجي)','Scientific evidence review (online)'),v:directorScience,set:setDirectorScience}].map(x=><label className="check-row" key={x.label}><input type="checkbox" checked={x.v} disabled={p.busy} onChange={e=>{x.set(e.target.checked);setDirectorApproved(false);}}/>{x.label}</label>)}
+            <div className="mini-card">
+              <strong>{tr('المخرج الصوتي الذكي','AI Sound Director — ElevenLabs')}</strong>
+              <select value={soundMode} disabled={p.busy} onChange={e=>{setSoundMode(e.target.value);setSoundApproved(false);setDirectorApproved(false);}}>
+                <option value="local">{tr('مكتبة محلية مجانية','Local library (free)')}</option>
+                <option value="compose">{tr('توليد موسيقى ومؤثرات من وصف','Compose music & effects from prompts')}</option>
+                <option value="video">{tr('موسيقى ومؤثرات متزامنة مع الفيديو','Video to Music + synced SFX')}</option>
+              </select>
+              {soundMode!=='local'&&<>
+                <textarea maxLength={1000} value={soundPrompt} disabled={p.busy} placeholder={tr('صف الجو الموسيقي والإيقاع دون بيانات شخصية','Describe mood, instrumentation and pacing; no private data')} onChange={e=>{setSoundPrompt(e.target.value);setSoundApproved(false);}}/>
+                <label>{tr('مستوى الموسيقى','Music gain')}<input type="range" min={0} max={.30} step={.01} value={soundMusicVolume} onChange={e=>{setSoundMusicVolume(+e.target.value);setSoundApproved(false);}}/></label>
+                <label>{tr('مستوى المؤثرات','SFX gain')}<input type="range" min={0} max={.45} step={.01} value={soundSfxVolume} onChange={e=>{setSoundSfxVolume(+e.target.value);setSoundApproved(false);}}/></label>
+                {soundMode==='compose'&&<label>{tr('حد أحداث المؤثرات (حتى 12)','SFX event budget (up to 12)')}<input type="number" min={0} max={12} value={soundBudget} onChange={e=>{setSoundBudget(Math.max(0,Math.min(12,Math.round(+e.target.value)||0)));setSoundApproved(false);}}/></label>}
+                <small>{soundMode==='video'?tr('يتم رفع نسخة مرئية صامتة من الفيديو بعد المونتاج إلى ElevenLabs؛ لا تستخدم تسجيلات خاصة أو علاجية. الحد 10 دقائق.','Uploads the edited silent picture to ElevenLabs; no private or therapy footage. Up to 10 minutes.'):tr('يرسل الوصف فقط لتوليد الصوت. التوليد يستهلك رصيد ElevenLabs.','Sends sound prompts only. Generation consumes ElevenLabs credits.')}</small>
+                {soundMode==='video'&&<div>
+                  <button disabled={p.busy} onClick={async()=>{const a=await pickOne('audio');if(a){setSoundReference(a.path);setSoundApproved(false);}}}>{soundReference||tr('موسيقى مرجعية مرخصة (اختياري)','Optional rights-cleared reference music')}</button>
+                  {soundReference&&<><button disabled={p.busy} onClick={()=>{setSoundReference('');setSoundApproved(false);}}>Clear</button><small>{tr('سيتم رفع الموسيقى المرجعية المختارة مع الصورة فقط، وليس حوار الفيديو الأصلي. استخدم ملفاً تملك حقوقه.','Selected reference audio is uploaded with the picture, never the original dialogue. Use audio you have rights to.')}</small></>}
+                </div>}
+                {soundMode==='video'&&directorMode==='raw'&&directorTherapy&&<small>{tr('وضع الحماية العلاجية يمنع رفع الفيديو. استخدم التوليد من وصف.','Therapy protection blocks video upload. Use prompt-based generation.')}</small>}
+                <label className="check-row"><input type="checkbox" checked={soundApproved} disabled={p.busy} onChange={e=>setSoundApproved(e.target.checked)}/>{tr('أوافق على استهلاك الرصيد ورفع المحتوى المحدد إن لزم','Approve credit usage and selected content upload if applicable')}</label>
+              </>}
+            </div>
             <label className="check-row"><input type="checkbox" checked={directorApproved} disabled={p.busy} onChange={e=>setDirectorApproved(e.target.checked)}/>{tr('راجعت الخطة والمصادر والتراخيص وأوافق على المعالجة والخدمات المختارة','I reviewed the plan, sources, licenses and selected processing/services')}</label>
-            <button disabled={p.busy||!directorApproved||directorKey!==JSON.stringify(p.project)||directorPlan.scenes.some((s:any)=>s.selected&&((s.route==='stock'&&!s.stock)||(s.route==='local-media'&&!s.path)||(s.route==='remotion'&&(!s.folder||!s.entry||!s.composition))||(['blender','mesh-3d'].includes(s.route)&&!s.source)||(s.route==='comfy'&&!s.workflow)||(['character-2d','musetalk'].includes(s.route)&&(!directorCharacter.reference||(!directorVoice&&!s.audio)))))} onClick={async()=>{const output=await api.output('mp4');if(!output)return;await p.onRunJob('director_execute',{plan:directorPlan,output,voice:directorVoice,music:directorMusic,sfx:directorSfx,fullFrame:directorFull,science:directorScience,scienceProvider:directorProvider,encoder:'libx264',creativeModel:directorCreative,character:directorCharacter},(r:any)=>{setDirectorResult(r);p.onDirectorResult(r);setDirectorPlan(null);setDirectorApproved(false);});}}>{tr('تنفيذ الخطة ورندر المشروع','Execute plan & render project')}</button>
+            <button disabled={p.busy||!directorApproved||(soundMode!=='local'&&(directorMusic||directorSfx)&&(!soundApproved||(soundMode==='video'&&(!directorMusic||(directorMode==='raw'&&directorTherapy)))))||directorKey!==JSON.stringify(p.project)||directorPlan.scenes.some((s:any)=>s.selected&&((s.route==='stock'&&!s.stock)||(s.route==='local-media'&&!s.path)||(s.route==='remotion'&&(!s.folder||!s.entry||!s.composition))||(['blender','mesh-3d'].includes(s.route)&&!s.source)||(s.route==='comfy'&&!s.workflow)||(['character-2d','musetalk'].includes(s.route)&&(!directorCharacter.reference||(!directorVoice&&!s.voiceId&&!s.audio)))))} onClick={async()=>{const output=await api.output('mp4');if(!output)return;await p.onRunJob('director_execute',{plan:directorPlan,output,voice:directorVoice,music:directorMusic,sfx:directorSfx,fullFrame:directorFull,science:directorScience,scienceProvider:directorProvider,encoder:'libx264',creativeModel:directorCreative,character:directorCharacter,soundOptions:{mode:soundMode,reference:soundMode==='video'?soundReference:'',prompt:soundPrompt,maxEffects:soundBudget,musicVolume:soundMusicVolume,sfxVolume:soundSfxVolume,approved:soundApproved}},(r:any)=>{setDirectorResult(r);p.onDirectorResult(r);setDirectorPlan(null);setDirectorApproved(false);setSoundApproved(false);});}}>{tr('تنفيذ الخطة ورندر المشروع','Execute plan & render project')}</button>
           </>}
           {directorResult&&<><small>{tr('النتيجة تتطلب المراجعة الفنية','Final artistic review required')}</small>{directorResult.directorLog?.map((x:any,i:number)=><details key={i}><summary>{x.stage} {x.renderer||x.status||''}</summary><pre style={{whiteSpace:'pre-wrap'}}>{JSON.stringify(x,null,2)}</pre></details>)}</>}
         </div>}
@@ -403,7 +441,7 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
             <label>{tr('محرك التخطيط','Planning engine')}
               <select value={visualProvider} onChange={e=>{setVisualProvider(e.target.value);setVisualPlan([]);}}>
                 <option value="local-deterministic">{tr('محلي — قواعد مفاهيمية','Offline — concept rules')}</option>
-                <option value="codex">Codex CLI</option><option value="claude">Claude CLI</option><option value="gemini">Gemini CLI</option>
+                <option value="codex">Codex CLI</option><option value="claude">Claude CLI</option><option value="antigravity">Antigravity CLI (agy)</option>
               </select>
             </label>
             {visualProvider !== 'local-deterministic' && <p>{tr('اختيار التخطيط يرسل مقتطفات النص إلى المحرك المحدد. لا تستخدمه مع بيانات مرضى أو أطفال حساسة.','Planning sends transcript excerpts to the selected provider. Do not use with sensitive patient or child data.')}</p>}
@@ -416,7 +454,7 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
             }}>{tr('تحليل وتخطيط الشروحات','Analyze & plan visuals')}</button>
             {visualPlan.length > 0 && <>
               <p>{tr('مراجعة جماعية: حدد 1–6 مشاهد عامة، واضبط كلمات البحث لكل مشهد. لا ترسل معلومات شخصية.','Batch review: select 1–6 public scenes and set search terms for each. Never send personal data.')}</p>
-              <label>{tr('محرك مراجعة الأدلة','Evidence review engine')}<select value={scienceProvider} onChange={e=>{setScienceProvider(e.target.value);setBatchReview(null);}}><option value="local-deterministic">{tr('الأدلة فقط','Evidence only')}</option><option value="codex">Codex CLI</option><option value="claude">Claude CLI</option><option value="gemini">Gemini CLI</option></select></label>
+              <label>{tr('محرك مراجعة الأدلة','Evidence review engine')}<select value={scienceProvider} onChange={e=>{setScienceProvider(e.target.value);setBatchReview(null);}}><option value="local-deterministic">{tr('الأدلة فقط','Evidence only')}</option><option value="codex">Codex CLI</option><option value="claude">Claude CLI</option><option value="antigravity">Antigravity CLI (agy)</option></select></label>
               <button disabled={p.busy||visualPlan.filter(s=>s.selected).length<1||visualPlan.filter(s=>s.selected).length>6} onClick={()=>{
                 const jobs=visualPlan.filter(s=>s.selected).map(s=>({claim:[s.title,...s.items].join(' — '),query:s.evidenceQuery||s.title}));
                 setBatchReview(null);void p.onRunJob('scientific_review_batch',{scenes:jobs,provider:scienceProvider},(r:any)=>setBatchReview(r));
@@ -457,7 +495,7 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
             <p>{tr('أدخل ادعاءً عاماً وكلمات بحث إنجليزية دون بيانات المرضى أو الأطفال. النتائج ليست اعتماداً علمياً نهائياً.','Enter a public claim and English search terms, without patient/child identifiers. Results are not scientific approval.')}</p>
             <textarea value={scienceClaim} maxLength={600} placeholder={tr('الادعاء المطلوب مراجعته','Claim to review')} onChange={e=>{setScienceClaim(e.target.value);setScienceResult(null);}}/>
             <input value={scienceQuery} maxLength={200} placeholder="e.g. ADHD working memory systematic review" onChange={e=>{setScienceQuery(e.target.value);setScienceResult(null);}}/>
-            <select value={scienceProvider} onChange={e=>{setScienceProvider(e.target.value);setScienceResult(null);}}><option value="local-deterministic">{tr('استرجاع الأدلة فقط','Evidence retrieval only')}</option><option value="codex">Codex CLI</option><option value="claude">Claude CLI</option><option value="gemini">Gemini CLI</option></select>
+            <select value={scienceProvider} onChange={e=>{setScienceProvider(e.target.value);setScienceResult(null);}}><option value="local-deterministic">{tr('استرجاع الأدلة فقط','Evidence retrieval only')}</option><option value="codex">Codex CLI</option><option value="claude">Claude CLI</option><option value="antigravity">Antigravity CLI (agy)</option></select>
             <small>{tr('المحرك الخارجي يستقبل الادعاء والملخصات عند اختياره.','A selected external CLI receives the claim and abstracts.')}</small>
             <button disabled={p.busy||!scienceClaim.trim()||scienceQuery.trim().length<3} onClick={()=>{setScienceResult(null);void p.onRunJob('scientific_review',{claim:scienceClaim,query:scienceQuery,provider:scienceProvider},setScienceResult);}}>{tr('ابحث وراجع الأدلة','Retrieve & review evidence')}</button>
             {scienceResult && <><strong>{scienceResult.status}</strong><p>{scienceResult.notes}</p><small>{tr('المراجعة البشرية مطلوبة دائماً','Human review always required')}</small>{scienceResult.sources.map((s:any)=><div key={s.id}><strong>{s.title}</strong><small>{s.year} · PMID {s.id} {scienceResult.citedIds?.includes(s.id)?' · AI cited':''}</small><input readOnly value={s.url}/><details><summary>{tr('الملخص','Abstract')}</summary><p>{s.abstract}</p></details></div>)}</>}
@@ -612,7 +650,7 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
                     <option value="codex">Codex CLI (Official Session)</option>
                     <option value="claude">Claude Code (Official Session)</option>
                     <option value="both">Claude + Codex Team</option>
-                    <option value="gemini">Gemini CLI</option>
+                    <option value="antigravity">Antigravity CLI (agy)</option>
                     <option value="ollama">Ollama Local Model</option>
                   </select>
                 </label>
@@ -1015,6 +1053,9 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
             <div className="card-section">
               <div className="sec-title">ElevenLabs Official Narration</div>
               <label>Voice ID<input value={voiceId} onChange={(e) => setVoiceId(e.target.value)} placeholder="Official ElevenLabs Voice ID" /></label>
+              <input value={voiceQuery} onChange={e=>setVoiceQuery(e.target.value)} placeholder="Search your available ElevenLabs voices"/>
+              <button disabled={p.busy} onClick={()=>void p.onRunJob('eleven_voice_library',{query:voiceQuery},(r:any)=>setVoiceLibrary(r.voices||[]))}>{tr('عرض أصوات الحساب','Browse account voices')}</button>
+              {voiceLibrary.length>0&&<select value={voiceId} onChange={e=>{setVoiceId(e.target.value);setDirectorVoice(e.target.value);}}><option value="">Select narrator</option>{voiceLibrary.map(v=><option key={v.id} value={v.id}>{v.name} · {v.category}</option>)}</select>}
               <label>Narration Script<textarea rows={3} value={voiceText} onChange={(e) => setVoiceText(e.target.value)} /></label>
               <div className="row-2">
                 <button disabled={p.busy} onClick={() => { if (confirm('Launch official ElevenLabs CLI login?')) void p.onRunJob('eleven_login', {}); }}>Official CLI Login</button>
@@ -1026,13 +1067,21 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
                     const output = await api.output('mp3');
                     if (!output) return;
                     await p.onRunJob('voice', { voice: voiceId, text: voiceText, output }, (r: any) => {
-                      if (r?.output) p.onPatchProject({ music: r.output });
+                      if (r?.output) p.onIngestAudio(r);
                     });
                   }}
                 >
                   Generate Voice MP3
                 </button>
               </div>
+              <details><summary>{tr('تصميم صوت شخصية جديد','Design an original character voice')}</summary>
+                <textarea value={voiceDesc} maxLength={1000} onChange={e=>{setVoiceDesc(e.target.value);setVoiceDesign(null);}} placeholder="Original voice: age, accent, warmth, delivery (no impersonation)"/>
+                <textarea value={voicePreviewText} maxLength={1000} onChange={e=>{setVoicePreviewText(e.target.value);setVoiceDesign(null);}} placeholder="Public sample script, 100–1000 characters"/>
+                <button disabled={p.busy||voiceDesc.trim().length<20||voicePreviewText.trim().length<100} onClick={()=>{if(confirm('Generate original voice previews with ElevenLabs? Uses account credits.')){setVoiceDesign(null);void p.onRunJob('eleven_voice_design',{description:voiceDesc,previewText:voicePreviewText,approved:true},setVoiceDesign);}}}>Generate voice previews</button>
+                {voiceDesign&&<><input value={voiceName} onChange={e=>setVoiceName(e.target.value)} placeholder="Name your new voice"/>
+                  {voiceDesign.previews.map((v:any,i:number)=><div key={v.id}><small>Preview {i+1}</small><audio controls preload="none" src={v.media?.url}/><button disabled={p.busy||!voiceName.trim()} onClick={()=>{if(confirm('Save this selected preview as a voice in your ElevenLabs account?'))void p.onRunJob('eleven_voice_save',{folder:voiceDesign.folder,voiceId:v.id,name:voiceName,approved:true},(r:any)=>{setVoiceId(r.id);setDirectorVoice(r.id);setVoiceDesign(null);p.onMessage('Voice saved and selected as narrator.');});}}>Save & select voice</button></div>)}
+                </>}
+              </details>
               <label>Optional Encrypted API Key<input type="password" value={voiceSecret} onChange={(e) => setVoiceSecret(e.target.value)} /></label>
               <button onClick={async () => { await api.saveKey(voiceSecret); setVoiceSecret(''); setKeyStatus(await api.keyStatus()); }}>Save / Clear Encrypted Key</button>
               {keyStatus && <small>Configured: {String(keyStatus.configured)} · OS Encryption: {String(keyStatus.encrypted)}</small>}
@@ -1546,7 +1595,7 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
                 <button disabled={p.busy} onClick={() => { if (confirm('Install missing Core prerequisites via WinGet (existing tools skipped)?')) void p.onRunJob('engine_setup', { core: true }); }}>Install Missing Core</button>
               </div>
               <div className="row-2">
-                <button disabled={p.busy} onClick={() => { if (confirm('Install missing AI & Motion CLIs (Codex/Claude/ElevenLabs/HyperFrames/Remotion)?')) void p.onRunJob('engine_setup', { core: true, tools: true }); }}>Install AI & Motion Tools</button>
+                <button disabled={p.busy} onClick={() => { if (confirm('Install missing AI & Motion CLIs (Codex/Claude/Antigravity/ElevenLabs/HyperFrames/Remotion)?')) void p.onRunJob('engine_setup', { core: true, tools: true }); }}>Install AI & Motion Tools</button>
                 <button disabled={p.busy} onClick={() => { if (confirm('Install isolated Faster-Whisper Arabic speech runtime (~480 MB)?')) void p.onRunJob('speech_install', {}); }}>Install Speech ASR</button>
               </div>
 
@@ -1560,7 +1609,7 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
                           {eng.status === 'ready' ? <CheckCircle2 size={11} /> : <AlertTriangle size={11} />} {eng.status}
                         </span>
                       </div>
-                      <small>{eng.category} · ~{eng.estimatedDownloadMB} MB · {eng.license}</small>
+                      <small>{eng.category}{eng.estimatedDownloadMB>0?' · ~'+eng.estimatedDownloadMB+' MB':''} · {eng.license}</small>
                       <small className="muted">{eng.note}</small>
                       <div className="eng-actions">
                         {eng.installKind === 'eleven_login' && eng.status === 'login_required' && (
@@ -1568,11 +1617,13 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
                             Sign In (OAuth)
                           </button>
                         )}
-                        {eng.installKind === 'gemini_login' && eng.status === 'login_required' && (
-                          <button className="action-primary" disabled={p.busy} onClick={() => { if (confirm('Open official Gemini CLI terminal to sign in with Google?')) void p.onRunJob('gemini_login', {}, () => p.onMessage('Gemini CLI opened — sign in with Google then click Refresh Inventory.')); }}>
-                            Sign In (Google)
-                          </button>
-                        )}
+                        {eng.installKind === 'agy_login' && eng.status !== 'missing' && <>
+                          <button className="action-primary" disabled={p.busy} onClick={() => { if (confirm('Open official Antigravity CLI terminal to sign in with Google?')) void p.onRunJob('agy_login', {}, () => p.onMessage('Antigravity opened — sign in, then Test Connection.')); }}>Sign In (Google)</button>
+                          <button disabled={p.busy} onClick={() => { if (confirm('Run one small Antigravity task to verify your account? This uses your normal quota.')) void p.onRunJob('agy_test', {}, (r:any) => {
+                            if (r?.ready) { setEngineMgr((m:any)=>m?{...m,engines:m.engines.map((e:any)=>e.id==='agy'?{...e,status:'ready',note:r.message}:e)}:m);p.onMessage(r.message); }
+                          }); }}>Test Connection</button>
+                        </>}
+                        {eng.installKind === 'agy_login' && eng.status === 'missing' && <button disabled={p.busy} onClick={() => { if(confirm('Install missing official AI & Motion tools, including Antigravity CLI?')) void p.onRunJob('engine_setup',{core:true,tools:true}); }}>Install AI Tools</button>}
                         <button
                           disabled={p.busy}
                           onClick={async () => {

@@ -30,7 +30,7 @@ def evidence(query):
 def review(claim,query,provider='local-deterministic',lookup=evidence,ask=None):
     claim=plain(claim,600)
     if not claim: raise ValueError('Enter a claim to review')
-    if provider not in ('local-deterministic','codex','claude','gemini'): raise ValueError('Unsupported reviewer')
+    if provider not in ('local-deterministic','codex','claude','antigravity'): raise ValueError('Unsupported reviewer')
     papers=lookup(query)
     result={'claim':claim,'status':'insufficient_evidence' if not papers else 'human_review_required',
         'sources':papers,'reviewRequired':True,'notes':'Abstract retrieval is not verification. Check study design, applicability and full text.'}
@@ -52,7 +52,7 @@ def review(claim,query,provider='local-deterministic',lookup=evidence,ask=None):
 
 def review_batch(scenes,provider='local-deterministic',progress=lambda s:None,review_one=review):
     if not isinstance(scenes,list) or not 1<=len(scenes)<=6: raise ValueError('Select 1–6 scenes for each evidence review batch')
-    if provider not in ('local-deterministic','codex','claude','gemini'): raise ValueError('Unsupported reviewer')
+    if provider not in ('local-deterministic','codex','claude','antigravity'): raise ValueError('Unsupported reviewer')
     jobs=[]
     for s in scenes:
         if not isinstance(s,dict) or not isinstance(s.get('claim'),str) or not isinstance(s.get('query'),str) or len(s['query'].strip())<3:

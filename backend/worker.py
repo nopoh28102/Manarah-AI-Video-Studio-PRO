@@ -22,7 +22,7 @@ from captions import read_srt,save_srt,retime,project_captions
 from character_studio import animate_character,generate_character,validate_image
 from storyboard import draft,produce
 from manarah_workflow import template,preview,prepare,batch,from_script
-from advanced import setup_engines,eleven_login,gemini_login,eleven_cli_voice,neural,install,extended_inventory
+from advanced import setup_engines,eleven_login,agy_login,eleven_cli_voice,neural,install,extended_inventory
 from timeline_bridge import (
     migrate_to_v2,render_v2,extract_waveform,extract_thumbnails,generate_proxy,
     export_otio,import_otio,AUDIO_PLATFORM_PRESETS,
@@ -75,7 +75,15 @@ def execute(op,d):
     if op=='director_plan_raw':return director_raw(d['project'],d.get('brief',''),d.get('provider','local-deterministic'),d.get('density',3),bool(d.get('trim')),bool(d.get('transcribe')),bool(d.get('therapy',True)),d.get('vision',''),progress,d.get('executable',''),d.get('reference',''))
     if op=='director_plan_idea':return director_idea(d['brief'],d.get('preset','landscape'),d.get('provider','local-deterministic'),progress)
     if op=='director_blueprint':return director_blueprint(d['blueprint'],d.get('preset','landscape'))
-    if op=='director_execute':return director_execute(d['plan'],d['output'],d.get('voice',''),bool(d.get('music')),bool(d.get('sfx')),bool(d.get('fullFrame')),d.get('encoder','libx264'),bool(d.get('science')),d.get('scienceProvider','local-deterministic'),progress,d.get('creativeModel',''),d.get('character'))
+    if op in ('eleven_voice_library','eleven_voice_design','eleven_voice_save'):
+        import sound_director as sd
+        if op=='eleven_voice_library':return sd.account_voices(d.get('query',''))
+        if op=='eleven_voice_save':return sd.save_voice(d['folder'],d['voiceId'],d['name'],d.get('approved',False))
+        from motion_studio import motion_workspace_root
+        import uuid
+        stage=motion_workspace_root()/('voice-design-'+uuid.uuid4().hex);stage.mkdir(parents=True)
+        return sd.design_voice(d['description'],d['previewText'],stage,d.get('approved',False))
+    if op=='director_execute':return director_execute(d['plan'],d['output'],d.get('voice',''),bool(d.get('music')),bool(d.get('sfx')),bool(d.get('fullFrame')),d.get('encoder','libx264'),bool(d.get('science')),d.get('scienceProvider','local-deterministic'),progress,d.get('creativeModel',''),d.get('character'),d.get('soundOptions'))
     if op=='commercial_stock_status':return commercial_stock_status()
     if op=='commercial_stock_search':return commercial_stock_search(d['provider'],d['kind'],d['query'])
     if op=='commercial_stock_import':return commercial_stock_import(d['provider'],d['kind'],d['query'],d['pageId'],d['start'],d['total'],progress)
@@ -174,7 +182,10 @@ def execute(op,d):
     if op=='inventory': return extended_inventory()
     if op=='install': return install(d['kind'])
     if op=='eleven_login': return eleven_login()
-    if op=='gemini_login': return gemini_login()
+    if op=='agy_login': return agy_login()
+    if op=='agy_test':
+        from antigravity_agent import connection_test
+        return connection_test()
     if op=='neural':return neural(d['source'],d['output'],d['executable'],d['kind'],progress)
     if op=='render': return render_review(d['project'],d['output'],progress)
     if op=='story_draft':return draft(d['brief'],d['agent'])
@@ -191,7 +202,9 @@ def execute(op,d):
     if op=='reference':return reference_profile(d['path'])
     if op=='review':return inspect_media(d['path'])
     if op=='effect':return process_clip(d['source'],d['output'],d['effect'])
-    if op=='voice':return {'output':eleven_voice(d['text'],d['voice'],d['output']) if os.environ.get('ELEVENLABS_API_KEY') else eleven_cli_voice(d['text'],d['voice'],d['output'])}
+    if op=='voice':
+        output=eleven_voice(d['text'],d['voice'],d['output']) if os.environ.get('ELEVENLABS_API_KEY') else eleven_cli_voice(d['text'],d['voice'],d['output'])
+        return {'output':str(output),'duration':duration(probe(output))}
     if op=='transcribe':return {'output':transcribe(d['path'],d['output'],d.get('model','small'),d.get('language','ar'))}
     if op=='comfy':return comfy_generate(d['workflow'],d['output'],int(d.get('port',8188)),progress=progress)
     if op=='blender':return render_blender(d['source'],d['output'],int(d.get('fps',30)))
