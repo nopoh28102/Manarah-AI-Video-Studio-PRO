@@ -75,6 +75,9 @@ from motion_compiler import starter as original_starter, plan as original_plan, 
 from creative_preview import preview as creative_preview
 
 def execute(op,d):
+    if op=='light_matte':
+        from light_matte import isolate
+        return isolate(d['source'],d['start'],d['end'],d['executable'],d['modelPath'],d.get('background','#102235'),progress)
     if op=='light_track':
         from light_tracking import track,layer_keys
         result=track(d['source'],d['start'],d['end'],d['roi'],progress)

@@ -206,7 +206,7 @@ def _visual(scene,seconds,preset,stage,progress,keys=None,character=None,audio=N
         elif route=='character-2d':
             if not audio:raise ValueError('Character scenes require approved dialogue audio or generated narration')
             c=character or {}
-            r=animate_character_pro(c['reference'],c['expression'],audio,out,preset if preset in ('landscape','portrait','square','uhd','draft') else 'landscape',progress=progress)
+            r=animate_character_pro(c['reference'],c['expression'],audio,out,preset if preset in ('landscape','portrait','square','uhd','draft') else 'landscape',bg_color=scene.get('stageColor','#122031'),progress=progress,shot=scene.get('shot','medium'))
         else:
             if not audio:raise ValueError('MuseTalk requires approved dialogue audio or generated narration')
             c=character or {}
@@ -312,7 +312,10 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
         progress(f'Director scene {i+1}/{len(scenes)}')
         narration=clean(s.get('narration'),600)
         audio=None
-        scene_voice=s.get('voiceId') or voice
+        # Explicit per-scene cast snapshot takes precedence over the shared default.
+        selected_character=s.get('cast') or character or {}
+        if not isinstance(selected_character,dict):raise ValueError('Invalid cast selection')
+        scene_voice=s.get('voiceId') or (selected_character.get('voiceProfile') if s.get('route') in ('character-2d','musetalk') else '') or voice
         if scene_voice and not re.fullmatch(r'[A-Za-z0-9_-]{1,80}',scene_voice):raise ValueError('Invalid voice ID')
         if plan['mode']=='idea' and scene_voice and narration:
             if not re.fullmatch(r'[A-Za-z0-9_-]{1,80}',scene_voice): raise ValueError('Invalid voice ID')
@@ -329,7 +332,7 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
             seconds=max(seconds,duration(probe(audio))+.15)
             if seconds>60:raise ValueError('Dialogue audio exceeds scene limit')
         try:
-            v=_visual(s,seconds,preset,stage,progress,keys,character,audio)
+            v=_visual(s,seconds,preset,stage,progress,keys,selected_character,audio)
         except Exception as e:
             if requested not in ('auto','manim-2d','manim-network','manim-orbit','opus-title'): raise
             log('visual-fallback',scene=i,requested=requested,reason=type(e).__name__)
@@ -374,7 +377,7 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
         elif renderer in ('manim','manim-deterministic-motion'):sound,volume='ding_highlight',.08
         else:sound,volume='pop_soft',.10
         events.append((start,sound,volume,clean(s.get('sfxPrompt'),500)))
-        log('scene',scene=i,requested=requested,renderer=v.get('renderer','motion'),start=start,duration=min(actual,seconds))
+        log('scene',scene=i,requested=requested,renderer=v.get('renderer','motion'),start=start,duration=min(actual,seconds),cast=clean(selected_character.get('name'),80) if requested in ('character-2d','musetalk') else '',shot=s.get('shot','medium') if requested=='character-2d' else '')
         journal.checkpoint(p,cues if plan['mode']=='idea' else None)
         journal.finish(task)
     journal.begin('captions')

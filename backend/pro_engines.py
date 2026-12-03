@@ -557,7 +557,7 @@ def character_pro_list():
     return [json.loads(r[0]) for r in rows]
 
 
-def animate_character_pro(reference, expression, audio, output, preset='landscape', threshold=0.035, bg_color='#122031', subtitle_text='', progress=lambda s: None):
+def animate_character_pro(reference, expression, audio, output, preset='landscape', threshold=0.035, bg_color='#122031', subtitle_text='', progress=lambda s: None, shot='medium'):
     """Layered 2D character animation with amplitude mouth switching + gentle breathing motion + optional Arabic label."""
     closed, info = validate_image(reference)
     opened, other = validate_image(expression)
@@ -580,8 +580,10 @@ def animate_character_pro(reference, expression, audio, output, preset='landscap
         ff(['-i', str(sound), '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', str(pcm)])
         intervals = mouth_intervals(pcm, float(threshold))
         expr = '+'.join(f'between(t\\,{a:.4f}\\,{b:.4f})' for a, b in intervals) or '0'
-        cw = max(2, int(w * 0.62) // 2 * 2)
-        ch = max(2, int(h * 0.78) // 2 * 2)
+        if shot not in ('wide','medium','close'):raise ValueError('Unsupported virtual shot size')
+        scale={'wide':(.44,.58),'medium':(.62,.78),'close':(.83,.96)}[shot]
+        cw = max(2, int(w * scale[0]) // 2 * 2)
+        ch = max(2, int(h * scale[1]) // 2 * 2)
         fit = f'scale={cw}:{ch}:force_original_aspect_ratio=decrease:force_divisible_by=2,format=rgba,fps=30'
         # Smooth subtle vertical breathing motion (6px sine wave)
         bob_y = f'(H-h)/2+round(6*sin(t*2.4))'
