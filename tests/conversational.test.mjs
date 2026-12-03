@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {inferFormat,needsTopic,composeBrief,replacePlannedScene,preferenceStore,inferSound,brandPalette,applyMotionPalette} from '../src/core/conversational.mjs';
+import {inferFormat,needsTopic,composeBrief,replacePlannedScene,preferenceStore,inferSound,brandPalette,applyMotionPalette,canRetakeClip,replaceRenderedClip} from '../src/core/conversational.mjs';
 test('Arabic and English social video formats',()=>{
  assert.equal(inferFormat('اعمل ريلز عن اللغة'),'portrait');
  assert.equal(inferFormat('make a square ad'),'square');
@@ -44,4 +44,19 @@ test('prompt sound intent and brand color safety',()=>{
  const updated=applyMotionPalette(old,palette);
  assert.equal(updated.background,palette.bgColor);assert.equal(updated.elements[0].color,palette.textColor);
  assert.equal(old.elements[0].color,'#333333');
+});
+
+test('visual retake preserves duration, other clips and independent audio',()=>{
+ const a={id:'a',path:'old.mp4',start:1,end:6,volume:0,trackId:'v',engineMetadata:{engine:'hyperframes'}};
+ const b={id:'b',path:'other.mp4',start:0,end:3};
+ const layers=[{kind:'audio',start:0,duration:5}];
+ const project={clips:[a,b],layers,tracks:[{id:'v',locked:false}]};
+ const result={media:{path:'new.mp4'},duration:5,engineMetadata:{engine:'manarah-motion'}};
+ assert.equal(canRetakeClip(project,a),true);
+ const next=replaceRenderedClip(project,'a',result);
+ assert.equal(next.clips[0].path,'new.mp4');assert.equal(next.clips[0].end-next.clips[0].start,5);
+ assert.equal(next.clips[1],b);assert.equal(next.layers,layers);assert.equal(project.clips[0],a);
+ assert.throws(()=>replaceRenderedClip(project,'a',{...result,duration:2}));
+ assert.equal(canRetakeClip(project,{...a,volume:1}),false);
+ assert.equal(canRetakeClip({...project,tracks:[{id:'v',locked:true}]},a),false);
 });
