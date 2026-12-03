@@ -109,6 +109,7 @@ export default function TitleBar(p: TitleBarProps) {
         {WORKSPACE_MODES.map((m) => (
           <button
             key={m.id}
+            data-workspace={m.id}
             className={'mode-pill ' + (p.mode === m.id ? 'active' : '')}
             onClick={() => p.onModeChange(m.id)}
           >
