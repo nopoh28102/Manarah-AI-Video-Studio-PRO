@@ -13,6 +13,11 @@ class StudioMCPTests(unittest.TestCase):
             s=Studio(execute,root)
             p=s.call('plan_video',{'title':'Demo','preset':'draft','scenes':[{'title':'Hello','seconds':5}]})
             self.assertTrue(p['preflight']['ready'])
+            s.allow_paid=False
+            with self.assertRaises(PermissionError):s.call('plan_video',{'title':'Demo','preset':'draft','voice_id':'voice1','scenes':[{'title':'Hello','seconds':5}]})
+            s.allow_paid=True
+            paid=s.call('plan_video',{'title':'Demo','preset':'draft','voice_id':'voice1','scenes':[{'title':'Hello','seconds':5}]})
+            with self.assertRaises(PermissionError):s.call('start_render',{'plan_id':paid['plan_id'],'approved':True})
             self.assertEqual(p['scenes'][0]['route'],'original-motion')
             with self.assertRaises(PermissionError):s.call('start_render',{'plan_id':p['plan_id'],'approved':False})
             with self.assertRaises(ValueError):s.call('analyze_reference',{'filename':'../private.mp4'})

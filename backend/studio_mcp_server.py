@@ -1,6 +1,6 @@
 """Local stdio MCP server: the IDE authors scenes, Manarah renders them.
 
-No shell tool, arbitrary output paths, hidden LLM calls or automatic cloud spend.
+No shell tool, arbitrary output paths, hidden LLM calls or automatic cloud spend. Paid audio requires config opt-in and per-render approval.
 Jobs are bounded to one active render per server; keep the IDE connection open.
 """
 import copy, json, math, os, re, subprocess, sys, threading, uuid
@@ -24,8 +24,9 @@ def tooldef(name,description,schema,read_only=False):
 TOOLS=[
  tooldef('studio_status','Check local engine availability and output workspace; does not authenticate cloud accounts.',obj({}),True),
  tooldef('analyze_reference','Measure a reference placed by the user in the workspace references folder. Local-only, no video upload.',obj({'filename':s('Exact filename in references folder')},('filename',)),True),
- tooldef('plan_video','Author a complete storyboard from this IDE chat. Supply actual approved text, scene lengths and routes, optionally detailed originalScene designs. No other LLM invoked. Returns plan ID and local preflight.',obj({'title':s(maxLength=120),'preset':s(enum=PRESETS),'scenes':{'type':'array','minItems':1,'maxItems':12,'items':SCENE},'music':b(),'sfx':b(),'style':s(enum=['editorial','cinematic','clinical'])},('title','preset','scenes'))),
- tooldef('start_render','Start an actual local video render of a previously planned storyboard. Ask the user to approve before calling. No paid audio or external AI in this version. Poll render_status for completion.',obj({'plan_id':s(),'approved':b()},('plan_id','approved'))),
+ tooldef('plan_video','Author a complete storyboard from this IDE chat. Supply actual approved text, scene lengths and routes, optionally detailed originalScene designs. No other LLM invoked. Optional paid ElevenLabs audio requires user opt-in. Returns plan ID and local preflight.',obj({'title':s(maxLength=120),'preset':s(enum=PRESETS),'scenes':{'type':'array','minItems':1,'maxItems':12,'items':SCENE},'music':b(),'sfx':b(),'voice_id':s(maxLength=80),'sound_mode':s(enum=['local','compose','video']),'sound_prompt':s(maxLength=500),'style':s(enum=['editorial','cinematic','clinical'])},('title','preset','scenes'))),
+ tooldef('list_voices','List ElevenLabs voices only after account access approval and paid audio opt-in.',obj({'approved':b()},('approved',)),True),
+ tooldef('start_render','Start actual rendering. Ask user approval; if paid audio is planned, explicitly ask about ElevenLabs credits and set approve_paid. Poll render_status.',obj({'plan_id':s(),'approved':b(),'approve_paid':b()},('plan_id','approved'))),
  tooldef('render_status','Get actual render progress and, only on success, MP4 and editable project paths. Keep IDE connected until complete.',obj({'job_id':s()},('job_id',)),True),
 ]
 class Studio:
@@ -35,6 +36,7 @@ class Studio:
         self.root.mkdir(parents=True,exist_ok=True)
         self.references=self.root/'references';self.references.mkdir(exist_ok=True)
         self.plans={};self.jobs={};self.lock=threading.Lock()
+        self.allow_paid=os.environ.get('MANARAH_MCP_ALLOW_PAID')=='1'
         self.launch=launch or ([sys.executable] if getattr(sys,'frozen',False) else [sys.executable,str(Path(__file__).with_name('worker.py').resolve())])
     def call(self,name,a):
         if not isinstance(a,dict):raise ValueError('Expected object arguments')
@@ -48,7 +50,7 @@ class Studio:
             for k in ('ffmpeg','ffprobe','node','blender','hyperframes','codex','claude','agy','elevenlabs'):
                 try:tool(k);engines[k]=True
                 except Exception:engines[k]=False
-            return {'workspace':str(self.root),'referenceFolder':str(self.references),'enginesInstalled':engines,'cloudAccountsVerified':False,'paidAudio':False,'notes':'IDE supplies creative intelligence. No LLM is called by the MCP server.'}
+            return {'workspace':str(self.root),'referenceFolder':str(self.references),'enginesInstalled':engines,'cloudAccountsVerified':False,'paidAudio':self.allow_paid,'notes':'IDE supplies creative intelligence. No LLM is called by the MCP server.'}
         if name=='analyze_reference':
             filename=a['filename']
             if not isinstance(filename,str) or not filename or Path(filename).name!=filename or '/' in filename or '\\' in filename:raise ValueError('Use a filename only')
@@ -56,13 +58,24 @@ class Studio:
             if p.parent!=self.references.resolve() or not p.is_file() or p.suffix.lower() not in ('.mp4','.mov','.mkv','.webm'):raise ValueError('Select a video inside references')
             if p.stat().st_size>500_000_000:raise ValueError('Reference exceeds 500 MB')
             return self.execute('conversational_reference',{'path':str(p),'visual':False,'approved':False})
+        if name=='list_voices':
+            if not self.allow_paid or a.get('approved') is not True:raise PermissionError('Enable ElevenLabs in your MCP config and approve account access')
+            from sound_director import account_voices
+            return account_voices()
         if name=='plan_video':return self.plan(a)
         if name=='start_render':return self.start(a)
         if name=='render_status':
             with self.lock:
                 j=self.jobs.get(a['job_id'])
                 if not j:raise ValueError('Unknown job in this session')
-                return copy.deepcopy(j)
+                state=copy.deepcopy(j)
+                if state['state']=='running':
+                    log=self.root/('video-'+a['job_id'])/'render.log'
+                    if log.is_file():
+                        with log.open('rb') as stream:
+                            stream.seek(max(0,log.stat().st_size-4096));lines=stream.read().decode('utf-8',errors='replace').splitlines()
+                        if lines:state['progress']=lines[-1][:300]
+                return state
         raise ValueError('Unknown tool')
     def plan(self,a):
         from motion_compiler import validate
@@ -91,11 +104,18 @@ class Studio:
                     dst['originalScene']=design
                 else:dst['artStyle']=style
             elif 'originalScene' in src:raise ValueError('Custom design requires original-motion route')
-        check=self.execute('pipeline_preflight',{'plan':plan,'qualityMode':'local','qualityCalls':0})
+        voice=a.get('voice_id','');mode=a.get('sound_mode','local');prompt=a.get('sound_prompt','')
+        if not isinstance(voice,str) or (voice and not re.fullmatch(r'[A-Za-z0-9_-]{1,80}',voice)) or mode not in ('local','compose','video') or not isinstance(prompt,str) or len(prompt)>500:raise ValueError('Invalid sound selection')
+        paid=bool(voice or mode!='local')
+        if paid and not self.allow_paid:raise PermissionError('Paid audio disabled; set MANARAH_MCP_ALLOW_PAID=1 yourself and reconnect')
+        if mode!='local' and not(a.get('music') or a.get('sfx')):raise ValueError('Enable music or effects')
+        if mode=='video' and not a.get('music'):raise ValueError('Video-to-music requires music')
+        sound={'mode':mode,'prompt':prompt,'maxEffects':4,'approved':paid}
+        check=self.execute('pipeline_preflight',{'plan':plan,'voice':voice,'qualityMode':'local','qualityCalls':0})
         pid=uuid.uuid4().hex
         if len(self.plans)>=20:self.plans.pop(next(iter(self.plans)))
-        self.plans[pid]=(plan,a.get('music',False),a.get('sfx',False))
-        return {'plan_id':pid,'preflight':check,'scenes':plan['scenes'],'preset':preset,'audio':'Local music/effects only; narration remains caption text.','requiresApproval':True}
+        self.plans[pid]=(plan,a.get('music',False),a.get('sfx',False),voice,sound,paid,check['ready'])
+        return {'plan_id':pid,'preflight':check,'scenes':plan['scenes'],'preset':preset,'audio':{'voiceId':voice,'soundMode':mode,'maxEffects':4,'requiresPaidApproval':paid,'note':'Narration without a voice ID becomes captions.'},'requiresApproval':True}
     def start(self,a):
         if a.get('approved') is not True:raise PermissionError('User must approve render')
         pid=a['plan_id']
@@ -103,16 +123,18 @@ class Studio:
         with self.lock:
             if any(j['state']=='running' for j in self.jobs.values()):raise RuntimeError('One render at a time')
             if len(self.jobs)>=30:self.jobs.pop(next(iter(self.jobs)))
-            plan,music,sfx=copy.deepcopy(self.plans[pid])
+            plan,music,sfx,voice,sound,paid,ready=copy.deepcopy(self.plans[pid])
+            if not ready:raise ValueError('Plan failed preflight; revise before rendering')
+            if paid and (not self.allow_paid or a.get('approve_paid') is not True):raise PermissionError('Explicit approval of ElevenLabs credit use required')
             jid=uuid.uuid4().hex;folder=self.root/('video-'+jid);folder.mkdir()
             self.jobs[jid]={'job_id':jid,'state':'running','progress':'Starting local render'}
-            threading.Thread(target=self.render,args=(jid,folder,plan,music,sfx),daemon=True).start()
+            threading.Thread(target=self.render,args=(jid,folder,plan,music,sfx,voice,sound),daemon=True).start()
             return copy.deepcopy(self.jobs[jid])
-    def render(self,jid,folder,plan,music,sfx):
+    def render(self,jid,folder,plan,music,sfx,voice,sound):
         def update(**values):
             with self.lock:self.jobs[jid].update(values)
         try:
-            request={'op':'director_execute','data':{'plan':plan,'output':str(folder/'video.mp4'),'fullFrame':True,'music':music,'sfx':sfx,'encoder':'libx264','performanceMode':'auto','qualityOptions':{'mode':'local','maxScenes':2,'maxCalls':0,'approved':True}}}
+            request={'op':'director_execute','data':{'plan':plan,'output':str(folder/'video.mp4'),'fullFrame':True,'music':music,'sfx':sfx,'voice':voice,'soundOptions':sound,'encoder':'libx264','performanceMode':'auto','qualityOptions':{'mode':'local','maxScenes':2,'maxCalls':0,'approved':True}}}
             env={k:v for k,v in os.environ.items() if k.upper() not in ('ELEVENLABS_API_KEY','PEXELS_API_KEY','PIXABAY_API_KEY')}
             env['PYTHONUTF8']='1'
             with (folder/'render.log').open('w',encoding='utf-8') as log:
