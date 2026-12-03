@@ -70,7 +70,7 @@ const allowed = new Set<string>();
 const operations = new Set([
   'probe', 'inventory', 'render', 'render_v2', 'motion', 'analyze', 'plan', 'reference', 'review',
   'effect', 'voice', 'transcribe', 'comfy', 'blender', 'hyperframes', 'remotion', 'openmontage',
-  'weftcut', 'mcp_list', 'mcp_call', 'project_save', 'project_list', 'project_load', 'eleven_login', 'gemini_login',
+  'weftcut', 'mcp_list', 'mcp_call', 'project_save', 'project_list', 'project_load', 'eleven_login', 'agy_login', 'agy_test',
   'neural', 'install', 'preview', 'template', 'batch', 'prepare', 'story_draft', 'story_produce',
   'character_animate', 'character_generate', 'character_profile_save', 'character_profile_list',
   'captions_read', 'captions_save', 'captions_retime', 'captions_project', 'audio_measure',

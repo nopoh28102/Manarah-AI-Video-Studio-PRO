@@ -59,7 +59,7 @@ def simple(project):
 def plan_raw(project,brief,provider='local-deterministic',density=3,trim=False,transcribe=False,therapy=True,vision='',progress=lambda s:None,camera_python='',reference=''):
     p=migrate_to_v2(project)
     if len(p['clips'])>200 or timeline_total_duration(p)>900: raise ValueError('Work in sections of at most 15 minutes')
-    if provider not in ('local-deterministic','codex','claude','gemini'): raise ValueError('Unsupported director provider')
+    if provider not in ('local-deterministic','codex','claude','antigravity'): raise ValueError('Unsupported director provider')
     # Legacy analyzer accepts standard presets; preserve final output format.
     source={**p,'preset':'landscape'}
     progress('Director: inspect source shots, silence and visual/audio metrics')
@@ -117,7 +117,7 @@ def plan_raw(project,brief,provider='local-deterministic',density=3,trim=False,t
 
 def plan_idea(brief,preset='landscape',provider='local-deterministic',progress=lambda s:None):
     if preset not in EXTENDED_PRESETS or not 1<=len(str(brief).strip())<=8000: raise ValueError('Enter a valid script or production brief')
-    if provider not in ('local-deterministic','codex','claude','gemini','both'): raise ValueError('Unsupported director provider')
+    if provider not in ('local-deterministic','codex','claude','antigravity','both'): raise ValueError('Unsupported director provider')
     if provider=='local-deterministic':
         # Do not invent educational/medical claims: use the user's supplied script verbatim.
         chunks=[' '.join(t.split()) for t in re.split(r'[\n]+',brief) if t.strip()]

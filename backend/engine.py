@@ -17,7 +17,7 @@ def _known_windows_paths(name):
         'blender': sorted(prog.glob('Blender Foundation/Blender */blender.exe'), reverse=True),
         'hyperframes': [appdata / 'npm' / 'hyperframes.cmd', appdata / 'npm' / 'hyperframes.exe'],
         'elevenlabs': [appdata / 'npm' / 'elevenlabs.cmd', appdata / 'npm' / 'elevenlabs.exe'],
-        'gemini': [appdata / 'npm' / 'gemini.cmd', appdata / 'npm' / 'gemini.exe'],
+        'agy': [local / 'agy' / 'bin' / 'agy.exe', home / '.local' / 'bin' / 'agy.exe'],
         'codex': [local / 'Programs' / 'OpenAI' / 'Codex' / 'bin' / 'codex.exe', appdata / 'npm' / 'codex.cmd'],
         'claude': [home / '.local' / 'bin' / 'claude.exe', appdata / 'npm' / 'claude.cmd'],
         'node': [prog / 'nodejs' / 'node.exe'],

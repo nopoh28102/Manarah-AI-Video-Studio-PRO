@@ -137,4 +137,4 @@ def _safe_tool(name):
     except Exception: return shutil.which(name)
 
 def inventory():
-    return {k:_safe_tool(k) for k in ('ffmpeg','ffprobe','node','blender','codex','claude','gemini','hyperframes','nvidia-smi')}
+    return {k:_safe_tool(k) for k in ('ffmpeg','ffprobe','node','blender','codex','claude','agy','hyperframes','nvidia-smi')}
