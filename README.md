@@ -241,6 +241,10 @@ CI covers Windows packaging and UI/media smoke tests, Linux backend tests, actua
 | [Architecture](ARCHITECTURE.md) | Earlier desktop architecture; some historical provider names are obsolete |
 | [Security and performance](docs/SECURITY_AND_PERFORMANCE_REPORT.md) | Historical audit and verification |
 
+## Contribute to Manarah
+
+Developers are welcome to fork the repository and propose focused improvements through pull requests. Read [CONTRIBUTING.md](CONTRIBUTING.md), [agent guidelines](AGENTS.md), and the [contribution review policy](docs/CONTRIBUTION-REVIEW.md). CI and review gates protect the project; low-risk documentation changes may be accepted automatically, while code and sensitive changes need maintainer approval.
+
 ## Feedback and licensing
 
 Report reproducible issues with your version, Windows specifications, engine readiness, steps, expected behavior and relevant redacted logs in [GitHub Issues](https://github.com/nopoh28102/Manarah-AI-Video-Studio-PRO/issues). Never attach secrets or identifiable patient footage.
