@@ -52,3 +52,14 @@ export function applyMotionPalette(scene,palette){
  const p=brandPalette(palette);if(!p)throw Error('Invalid brand palette');
  return {...scene,background:p.bgColor,elements:scene.elements.map((e,i)=>({...e,color:e.kind==='text'?p.textColor:i%2===0?p.primaryColor:p.accentColor}))};
 }
+
+export function canRetakeClip(project,clip){
+ return !!clip&&!!clip.engineMetadata&&clip.volume===0&&!clip.reverse&&!clip.freezeFrame&&(clip.speed??1)===1
+  &&Number.isFinite(clip.start)&&Number.isFinite(clip.end)&&clip.start>=0&&clip.end-clip.start>=2&&clip.end-clip.start<=20
+  &&!clip.locked&&!project.tracks.some(t=>t.id===clip.trackId&&t.locked);
+}
+export function replaceRenderedClip(project,id,result){
+ const clip=project.clips.find(c=>c.id===id);
+ if(!canRetakeClip(project,clip)||!result?.media?.path||!Number.isFinite(result.duration)||result.duration+.05<clip.end-clip.start)throw Error('Retake would alter timing or replace an unsupported/locked clip');
+ return {...project,clips:project.clips.map(c=>c.id===id?{...c,path:result.media.path,start:0,end:clip.end-clip.start,engineMetadata:result.engineMetadata}:c)};
+}
