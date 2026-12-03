@@ -14,6 +14,7 @@ class StudioMCPTests(unittest.TestCase):
             s=Studio(execute,root)
             p=s.call('plan_video',{'title':'Demo','preset':'draft','scenes':[{'title':'Hello','seconds':5}]})
             self.assertTrue(p['preflight']['ready'])
+            with self.assertRaises(ValueError):s.call('plan_video',{'title':'Demo','preset':'draft','target_seconds':6,'scenes':[{'title':'Hello','seconds':5}]})
             s.allow_paid=False
             with self.assertRaises(PermissionError):s.call('plan_video',{'title':'Demo','preset':'draft','voice_id':'voice1','scenes':[{'title':'Hello','seconds':5}]})
             s.allow_paid=True
@@ -56,6 +57,20 @@ class StudioMCPTests(unittest.TestCase):
                 self.assertTrue(status['studioProjectName'])
                 saved=execute('project_load',{'name':status['studioProjectName']})
                 self.assertTrue(saved['clips'])
+                self.assertTrue(status['durationMatches'])
+                source=s.inputs/'source.mp4';shutil.copyfile(status['output'],source)
+                imported=s.call('import_video',{'filename':'source.mp4','therapy':False})
+                edit=s.call('plan_edit',{'source_id':imported['source_id'],'commands':[{'op':'grade','style':'cinematic'},{'op':'remove_range','start':0,'end':1}], 'approve_cuts':True,'target_seconds':2})
+                self.assertTrue(edit['preflight']['ready'],edit)
+                job=s.call('start_render',{'plan_id':edit['plan_id'],'approved':True})
+                deadline=time.monotonic()+120
+                while time.monotonic()<deadline:
+                    edited=s.call('render_status',{'job_id':job['job_id']})
+                    if edited['state']!='running':break
+                    time.sleep(.25)
+                self.assertEqual(edited['state'],'completed',edited)
+                self.assertTrue(edited['durationMatches'],edited)
+                self.assertTrue(source.is_file())
 
 if __name__=='__main__':unittest.main()
 

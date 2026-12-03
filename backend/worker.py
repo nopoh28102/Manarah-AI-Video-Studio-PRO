@@ -1,5 +1,6 @@
 """JSON-only worker for Electron. All paths selected by main process; no GUI."""
 import sys,json,os,sqlite3,time,traceback
+from contextlib import contextmanager, closing
 if hasattr(sys.stdin,'reconfigure'): sys.stdin.reconfigure(encoding='utf-8',errors='replace')
 if hasattr(sys.stdout,'reconfigure'): sys.stdout.reconfigure(encoding='utf-8',errors='replace')
 if hasattr(sys.stderr,'reconfigure'): sys.stderr.reconfigure(encoding='utf-8',errors='replace')
@@ -57,10 +58,11 @@ from reels_engine import (
 )
 
 def progress(s): print(s,file=sys.stderr,flush=True)
+@contextmanager
 def db():
-    connection=sqlite3.connect(os.environ.get('MANARAH_DB',str(Path.home()/'.manarah-projects.sqlite')))
-    connection.execute('CREATE TABLE IF NOT EXISTS projects (name TEXT PRIMARY KEY, data TEXT NOT NULL, updated REAL NOT NULL)')
-    return connection
+    with closing(sqlite3.connect(os.environ.get('MANARAH_DB',str(Path.home()/'.manarah-projects.sqlite')))) as connection, connection:
+        connection.execute('CREATE TABLE IF NOT EXISTS projects (name TEXT PRIMARY KEY, data TEXT NOT NULL, updated REAL NOT NULL)')
+        yield connection
 
 from director_stock import candidates as director_stock_candidates
 from executive_director import plan_raw as director_raw, plan_idea as director_idea, plan_blueprint as director_blueprint, execute as director_execute
