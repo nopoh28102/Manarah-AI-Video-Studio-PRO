@@ -96,6 +96,8 @@ export default function ProMonitor(p: ProMonitorProps) {
   const total = totalTimelineDuration(p.project.clips);
   const fps = p.project.fps || 30;
   const located = locateClip(p.project.clips, p.playhead);
+  const desiredSeek=useRef<number|null>(null);
+  desiredSeek.current=p.monitorMode==='live'&&located&&!p.playing?located.sourceTime:null;
   const activeClip = located ? p.project.clips[located.index] : p.project.clips[p.selectedClipIndex];
   const clipAsset = activeClip ? p.assets[activeClip.path] : null;
   const videoSrcUrl =
@@ -125,11 +127,11 @@ export default function ProMonitor(p: ProMonitorProps) {
     const speed = (activeClip?.speed || 1) * shuttleRate;
     v.playbackRate = Math.max(0.25, Math.min(4, speed));
     if (p.monitorMode === 'live' && located && v.readyState > 0) {
-      if (Math.abs(v.currentTime - located.sourceTime) > 0.22) {
-        v.currentTime = located.sourceTime;
-      }
+      const tolerance=p.playing ? .22 : 1/(fps*2);
+      const target=Math.max(0,Math.min(located.sourceTime,Math.max(0,v.duration-.001)));
+      if (Number.isFinite(target)&&!v.seeking&&Math.abs(v.currentTime-target)>tolerance) v.currentTime=target;
     }
-  }, [p.playhead, located?.index, p.monitorMode, shuttleRate, activeClip?.speed]);
+  }, [p.playhead, located?.index, p.monitorMode, shuttleRate, activeClip?.speed,p.playing,fps,videoSrcUrl]);
 
   useEffect(() => {
     const v = videoRef.current;
@@ -272,6 +274,7 @@ export default function ProMonitor(p: ProMonitorProps) {
                   if (p.playing) void videoRef.current.play().catch(() => p.onPlayingChange(false));
                 }
               }}
+              onSeeked={()=>{const v=videoRef.current;const desired=desiredSeek.current;if(!v||desired===null||v.seeking)return;const target=Math.max(0,Math.min(desired,Math.max(0,v.duration-.001)));if(Number.isFinite(target)&&Math.abs(v.currentTime-target)>1/(fps*2))v.currentTime=target;}}
               onTimeUpdate={handleTimeUpdate}
               onEnded={handleTimeUpdate}
             />

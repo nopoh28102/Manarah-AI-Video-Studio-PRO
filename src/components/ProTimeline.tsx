@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Scissors, Trash2, Magnet, ZoomIn, ZoomOut, Plus, Type, Volume2, VolumeX,
   Lock, Unlock, Eye, EyeOff, Activity, ArrowUp, ArrowDown, Layers, Sparkles,
@@ -6,8 +6,9 @@ import {
 import type { Asset, Keyframe, Lang, Layer, ProjectV2, Track } from '../types/studio';
 import { STRINGS } from '../core/i18n';
 import {
-  effectiveClipDuration, totalTimelineDuration, clipOffsetAt, formatTimecode, snapTime,
+  effectiveClipDuration, timelineSpans, formatTimecode,
 } from '../core/nle.mjs';
+import { geometry,visibleTicks,pointerTime,snapPixels } from '../core/timeline-view.mjs';
 
 interface ProTimelineProps {
   lang: Lang;
@@ -47,33 +48,83 @@ function WaveformBars({ peaks }: { peaks?: number[] }) {
 export default function ProTimeline(p: ProTimelineProps) {
   const t = STRINGS[p.lang];
   const tracksRef = useRef<HTMLDivElement>(null);
+  const headersRef=useRef<HTMLDivElement>(null);
+  const headRef=useRef<HTMLDivElement>(null);
+  const capRef=useRef<HTMLDivElement>(null);
+  const [viewport,setViewport]=useState(800);
+  const [scrollX,setScrollX]=useState(0);
   const [zoom, setZoom] = useState(1);
+  const drag=useRef<{id:number;time:number;frame:number|null}|null>(null);
+  const latest=useRef(p);latest.current=p;
   const [snapEnabled, setSnapEnabled] = useState(true);
   const [showGraph, setShowGraph] = useState(false);
   const [kfProp, setKfProp] = useState<'x' | 'y' | 'opacity' | 'width'>('x');
   const [kfEasing, setKfEasing] = useState<Keyframe['easing']>('ease-in-out');
 
-  const total = Math.max(totalTimelineDuration(p.project.clips), 1);
-  const fps = p.project.fps || 30;
-  const pxPerSec = 42 * zoom;
-  const trackWidthPx = Math.max(760, Math.round(total * pxPerSec) + 120);
+  const spans=useMemo(()=>timelineSpans(p.project.clips),[p.project.clips]);
+  const total=spans.at(-1)?.end||0;
+  const fps=p.project.fps||30;
+  const g=useMemo(()=>geometry(total,viewport,zoom),[total,viewport,zoom]);
+  const pxPerSec=g.scale;
+  const trackWidthPx=g.canvas;
+  const ticks=useMemo(()=>visibleTicks(g,scrollX,viewport),[g,scrollX,viewport]);
+  useLayoutEffect(()=>{
+    const el=tracksRef.current;if(!el)return;
+    const update=()=>{if(el.clientWidth>0)setViewport(el.clientWidth);};
+    update();const ro=new ResizeObserver(update);ro.observe(el);return()=>ro.disconnect();
+  },[]);
+  useEffect(()=>()=>{if(drag.current?.frame!=null)cancelAnimationFrame(drag.current.frame);drag.current=null;},[]);
+  function positionHead(time:number){
+    const x=time*pxPerSec;
+    if(headRef.current)headRef.current.style.transform='translate3d('+x+'px,0,0)';
+    if(capRef.current)capRef.current.style.transform='translate3d('+x+'px,0,0)';
+  }
+  useLayoutEffect(()=>{if(!drag.current){const time=Math.max(0,Math.min(g.seekLimit,p.playhead));positionHead(time);if(time!==p.playhead)latest.current.onPlayheadChange(time);}},[p.playhead,pxPerSec,g.seekLimit]);
+  function syncScroll(){
+    const el=tracksRef.current;if(!el)return;
+    setScrollX(el.scrollLeft);
+    if(headersRef.current&&headersRef.current.scrollTop!==el.scrollTop)headersRef.current.scrollTop=el.scrollTop;
+  }
+  function changeZoom(next:number){
+    const el=tracksRef.current;const anchor=el?el.scrollLeft+el.clientWidth/2:0;
+    const time=anchor/pxPerSec;const z=Math.min(16,Math.max(.25,next));
+    const nextScale=geometry(total,viewport,z).scale;setZoom(z);
+    requestAnimationFrame(()=>{if(el)el.scrollLeft=Math.max(0,time*nextScale-el.clientWidth/2);});
+  }
 
   const snapPoints = useMemo(() => {
-    const pts = [0, p.playhead, total];
-    p.project.clips.forEach((c,i)=>{const pos=clipOffsetAt(p.project.clips,i);pts.push(pos,pos+effectiveClipDuration(c));});
+    const pts = total>0?[0,total]:[0];
+    spans.forEach(s=>pts.push(s.start,s.end));
     for (const l of p.project.layers) {
       pts.push(l.start, l.start + l.duration);
     }
     return pts;
-  }, [p.project.clips, p.project.layers, p.playhead, total]);
+  }, [spans,p.project.layers,total]);
 
-  function handleRulerClick(e: React.MouseEvent) {
-    if (!tracksRef.current) return;
-    const rect = tracksRef.current.getBoundingClientRect();
-    const x = e.clientX - rect.left + tracksRef.current.scrollLeft;
-    const raw = Math.max(0, Math.min(total, x / pxPerSec));
-    p.onPlayheadChange(snapEnabled ? snapTime(raw, snapPoints, 0.12) : Number(raw.toFixed(3)));
+  function timeAt(clientX:number){
+    const el=tracksRef.current;if(!el)return 0;
+    return pointerTime(clientX,el.getBoundingClientRect().left,el.scrollLeft,g);
   }
+  function beginScrub(e:React.PointerEvent<HTMLElement>){
+    if(e.button!==0||drag.current)return;
+    e.preventDefault();e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId);
+    const time=timeAt(e.clientX);drag.current={id:e.pointerId,time,frame:null};
+    positionHead(time);latest.current.onPlayheadChange(time);
+  }
+  function moveScrub(e:React.PointerEvent<HTMLElement>){
+    const d=drag.current;if(!d||d.id!==e.pointerId)return;
+    d.time=timeAt(e.clientX);positionHead(d.time);
+    if(d.frame==null)d.frame=requestAnimationFrame(()=>{if(drag.current===d){d.frame=null;latest.current.onPlayheadChange(d.time);}});
+  }
+  function endScrub(e:React.PointerEvent<HTMLElement>,cancelled=false){
+    const d=drag.current;if(!d||d.id!==e.pointerId)return;
+    if(d.frame!=null)cancelAnimationFrame(d.frame);
+    const raw=cancelled?d.time:timeAt(e.clientX);
+    const time=snapEnabled&&!cancelled?snapPixels(raw,snapPoints,pxPerSec,g.seekLimit):raw;
+    drag.current=null;positionHead(time);latest.current.onPlayheadChange(time);
+    if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);
+  }
+  const scrubHandlers={onPointerDown:beginScrub,onPointerMove:moveScrub,onPointerUp:(e:React.PointerEvent<HTMLElement>)=>endScrub(e),onPointerCancel:(e:React.PointerEvent<HTMLElement>)=>endScrub(e,true),onLostPointerCapture:(e:React.PointerEvent<HTMLElement>)=>endScrub(e,true)};
 
   function handleLayerDrop(e: React.DragEvent) {
     e.preventDefault();
@@ -85,99 +136,20 @@ export default function ProTimeline(p: ProTimelineProps) {
     const rect = tracksRef.current.getBoundingClientRect();
     const x = e.clientX - rect.left + tracksRef.current.scrollLeft;
     const raw = Math.max(0, Math.min(Math.max(0, total - layer.duration), x / pxPerSec));
-    const next = snapEnabled ? snapTime(raw, snapPoints, 0.22) : Number(raw.toFixed(2));
+    const next = snapEnabled ? snapPixels(raw,[...snapPoints,p.playhead],pxPerSec,total) : raw;
     p.onMoveLayer(idx, Math.max(0, Math.min(total - layer.duration, next)));
   }
 
-  const orderedTracks = [...p.project.tracks].sort((a, b) => a.order - b.order);
+  const orderedTracks = useMemo(()=>[...p.project.tracks].sort((a,b)=>a.order-b.order),[p.project.tracks]);
   const activeLayer: Layer | undefined = p.project.layers[p.selectedLayer];
-  const tickCount = Math.max(6, Math.min(40, Math.ceil(total / Math.max(1, Math.round(5 / zoom)))));
-
-  return (
-    <div className="pro-timeline" dir="ltr">
-      <div className="timeline-toolbar">
-        <div className="tl-tools-left">
-          <button onClick={p.onSplit} disabled={p.busy || !p.project.clips.length} title="Razor / Split at Playhead (Ctrl+B)">
-            <Scissors size={13} /><span>{t.split}</span>
-          </button>
-          <button onClick={p.onRippleDelete} disabled={p.busy || !p.project.clips.length} title="Ripple Delete Selected Clip">
-            <Trash2 size={13} /><span>{t.rippleDel}</span>
-          </button>
-          <button className={snapEnabled ? 'on' : ''} onClick={() => setSnapEnabled((v) => !v)} title="Toggle Magnetic Snap (S)">
-            <Magnet size={13} /><span>{t.snap}</span>
-          </button>
-          <button className={p.project.proxyEnabled ? 'on' : ''} onClick={p.onToggleProxy} title="Toggle Proxy Playback Mode">
-            <Layers size={13} /><span>{t.proxy}</span>
-          </button>
-          <button className={showGraph ? 'on' : ''} onClick={() => setShowGraph((v) => !v)} title="Keyframe Bezier Graph Editor">
-            <Activity size={13} /><span>{t.graphEditor}</span>
-          </button>
-        </div>
-
-        <div className="tl-tools-right">
-          <button onClick={p.onAddText} disabled={p.busy || !p.project.clips.length}><Type size={12} /> {t.addText}</button>
-          <button onClick={p.onAddOverlay} disabled={p.busy || !p.project.clips.length}><Plus size={12} /> {t.addOverlay}</button>
-          <button onClick={p.onAddAudio} disabled={p.busy || !p.project.clips.length}><Volume2 size={12} /> {t.addAudio}</button>
-          <div className="tl-zoom">
-            <button onClick={() => setZoom((z) => Math.max(0.4, Number((z - 0.3).toFixed(2))))}><ZoomOut size={12} /></button>
-            <input type="range" min={0.4} max={5} step={0.1} value={zoom} onChange={(e) => setZoom(+e.target.value)} aria-label="Timeline zoom" />
-            <button onClick={() => setZoom((z) => Math.min(5, Number((z + 0.3).toFixed(2))))}><ZoomIn size={12} /></button>
-          </div>
-        </div>
-      </div>
-
-      <div className="timeline-body">
-        <div className="track-headers">
-          <div className="ruler-corner">{formatTimecode(p.playhead, fps)}</div>
-          {orderedTracks.map((trk) => (
-            <div key={trk.id} className={'track-header kind-' + trk.kind}>
-              <div className="th-title">
-                <span>{trk.name}</span>
-                <div className="th-order">
-                  <button onClick={() => p.onReorderTrack(trk.id, -1)} title="Move Up"><ArrowUp size={10} /></button>
-                  <button onClick={() => p.onReorderTrack(trk.id, 1)} title="Move Down"><ArrowDown size={10} /></button>
-                </div>
-              </div>
-              <div className="th-controls">
-                <button className={trk.muted ? 'active-warn' : ''} onClick={() => p.onUpdateTrack(trk.id, { muted: !trk.muted })} title="Mute">
-                  {trk.muted ? <VolumeX size={11} /> : <Volume2 size={11} />}
-                </button>
-                <button className={trk.solo ? 'active-solo' : ''} onClick={() => p.onUpdateTrack(trk.id, { solo: !trk.solo })} title="Solo">S</button>
-                <button className={trk.locked ? 'active-warn' : ''} onClick={() => p.onUpdateTrack(trk.id, { locked: !trk.locked })} title="Lock">
-                  {trk.locked ? <Lock size={11} /> : <Unlock size={11} />}
-                </button>
-                <button className={!trk.visible ? 'active-warn' : ''} onClick={() => p.onUpdateTrack(trk.id, { visible: !trk.visible })} title="Visibility">
-                  {trk.visible ? <Eye size={11} /> : <EyeOff size={11} />}
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <div className="tracks-scroll" ref={tracksRef} onDragOver={(e) => e.preventDefault()} onDrop={handleLayerDrop}>
-          <div className="tracks-canvas" style={{ width: trackWidthPx }}>
-            <div className="time-ruler" onClick={handleRulerClick}>
-              {Array.from({ length: tickCount + 1 }).map((_, idx) => {
-                const sec = (total * idx) / tickCount;
-                return (
-                  <span key={idx} className="ruler-tick" style={{ left: `${sec * pxPerSec}px` }}>
-                    {sec.toFixed(1)}s
-                  </span>
-                );
-              })}
-            </div>
-
-            <div className="playhead-line" style={{ left: `${p.playhead * pxPerSec}px` }}>
-              <div className="playhead-cap" />
-            </div>
-
-            {orderedTracks.map((trk) => {
+  // Clip thumbnails, waveform bars and keyframes do not rebuild during scrubbing.
+  const lanes=useMemo(()=>orderedTracks.map((trk) => {
               if (trk.kind === 'video') {
                 return (
                   <div key={trk.id} className={'track-lane lane-video ' + (trk.locked ? 'locked' : '')}>
                     {p.project.clips.map((c, idx) => {
-                      const left = clipOffsetAt(p.project.clips, idx) * pxPerSec;
-                      const width = Math.max(28, effectiveClipDuration(c) * pxPerSec);
+                      const left = spans[idx].start * pxPerSec;
+                      const width = Math.max(1, effectiveClipDuration(c) * pxPerSec);
                       const asset = p.assets[c.path];
                       const isMotionLinked = c.engineMetadata?.engine === 'hyperframes' && c.engineMetadata.projectPath;
                       return (
@@ -186,9 +158,9 @@ export default function ProTimeline(p: ProTimelineProps) {
                           className={'clip-block ' + (p.selectedClip === idx && p.selectedLayer < 0 ? 'selected' : '')}
                           style={{ left, width }}
                           onClick={() => {
-                            p.onSelectClip(idx);
-                            p.onSelectLayer(-1);
-                            p.onPlayheadChange(clipOffsetAt(p.project.clips, idx));
+                            latest.current.onSelectClip(idx);
+                            latest.current.onSelectLayer(-1);
+                            latest.current.onPlayheadChange(spans[idx].start);
                           }}
                         >
                           {asset?.thumbnails && asset.thumbnails.length > 0 && (
@@ -213,7 +185,7 @@ export default function ProTimeline(p: ProTimelineProps) {
                                 title="Re-open editable HyperFrames project"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  p.onOpenEditableMotion(c.engineMetadata!.projectPath!);
+                                  latest.current.onOpenEditableMotion(c.engineMetadata!.projectPath!);
                                 }}
                               >
                                 <Sparkles size={10} /> Edit
@@ -243,13 +215,13 @@ export default function ProTimeline(p: ProTimelineProps) {
               return (
                 <div key={trk.id} className={'track-lane lane-' + trk.kind + (trk.locked ? ' locked' : '')}>
                   {trk.kind === 'subtitle' && p.project.subtitles && (
-                    <div className="sub-track-bar" style={{ left: 0, width: Math.max(80, total * pxPerSec) }}>
+                    <div className="sub-track-bar" style={{ left: 0, width: Math.max(1, total * pxPerSec) }}>
                       SRT: {p.project.subtitles.split(/[\\/]/).pop()}
                     </div>
                   )}
                   {laneLayers.map(({ l, idx }) => {
                     const left = l.start * pxPerSec;
-                    const width = Math.max(32, l.duration * pxPerSec);
+                    const width = Math.max(1, l.duration * pxPerSec);
                     const asset = l.path ? p.assets[l.path] : undefined;
                     return (
                       <div
@@ -258,7 +230,7 @@ export default function ProTimeline(p: ProTimelineProps) {
                         onDragStart={(e) => e.dataTransfer.setData('application/x-manarah-layer', String(idx))}
                         className={'layer-block kind-' + l.kind + (p.selectedLayer === idx ? ' selected' : '')}
                         style={{ left, width }}
-                        onClick={() => p.onSelectLayer(idx)}
+                        onClick={() => latest.current.onSelectLayer(idx)}
                       >
                         {l.kind === 'audio' && <WaveformBars peaks={asset?.waveform} />}
                         <span className="layer-label">
@@ -277,7 +249,79 @@ export default function ProTimeline(p: ProTimelineProps) {
                   })}
                 </div>
               );
-            })}
+            }),[orderedTracks,p.project.clips,p.project.layers,p.project.subtitles,p.assets,p.selectedClip,p.selectedLayer,p.busy,spans,pxPerSec,total]);
+
+
+  return (
+    <div className="pro-timeline" dir="ltr">
+      <div className="timeline-toolbar">
+        <div className="tl-tools-left">
+          <button onClick={p.onSplit} disabled={p.busy || !p.project.clips.length} title="Razor / Split at Playhead (Ctrl+B)">
+            <Scissors size={13} /><span>{t.split}</span>
+          </button>
+          <button onClick={p.onRippleDelete} disabled={p.busy || !p.project.clips.length} title="Ripple Delete Selected Clip">
+            <Trash2 size={13} /><span>{t.rippleDel}</span>
+          </button>
+          <button className={snapEnabled ? 'on' : ''} onClick={() => setSnapEnabled((v) => !v)} title="Toggle Magnetic Snap (S)">
+            <Magnet size={13} /><span>{t.snap}</span>
+          </button>
+          <button className={p.project.proxyEnabled ? 'on' : ''} onClick={p.onToggleProxy} title="Toggle Proxy Playback Mode">
+            <Layers size={13} /><span>{t.proxy}</span>
+          </button>
+          <button className={showGraph ? 'on' : ''} onClick={() => setShowGraph((v) => !v)} title="Keyframe Bezier Graph Editor">
+            <Activity size={13} /><span>{t.graphEditor}</span>
+          </button>
+        </div>
+
+        <div className="tl-tools-right">
+          <button onClick={p.onAddText} disabled={p.busy || !p.project.clips.length}><Type size={12} /> {t.addText}</button>
+          <button onClick={p.onAddOverlay} disabled={p.busy || !p.project.clips.length}><Plus size={12} /> {t.addOverlay}</button>
+          <button onClick={p.onAddAudio} disabled={p.busy || !p.project.clips.length}><Volume2 size={12} /> {t.addAudio}</button>
+          <div className="tl-zoom">
+            <button onClick={()=>changeZoom(zoom/1.5)} title="Zoom out"><ZoomOut size={12}/></button>
+            <input type="range" min={-2} max={4} step={.1} value={Math.log2(zoom)} onChange={e=>changeZoom(2**+e.target.value)} aria-label="Timeline zoom"/>
+            <button onClick={()=>changeZoom(zoom*1.5)} title="Zoom in"><ZoomIn size={12}/></button>
+            <button onClick={()=>{setZoom(1);if(tracksRef.current)tracksRef.current.scrollLeft=0;}} title="Fit timeline">Fit</button>
+          </div>
+        </div>
+      </div>
+
+      <div className="timeline-body">
+        <div className="track-headers" ref={headersRef} onWheel={e=>{if(tracksRef.current)tracksRef.current.scrollTop+=e.deltaY;}}>
+          <div className="ruler-corner" data-testid="timeline-time">{formatTimecode(p.playhead, fps)}</div>
+          {orderedTracks.map((trk) => (
+            <div key={trk.id} className={'track-header kind-' + trk.kind}>
+              <div className="th-title">
+                <span>{trk.name}</span>
+                <div className="th-order">
+                  <button onClick={() => p.onReorderTrack(trk.id, -1)} title="Move Up"><ArrowUp size={10} /></button>
+                  <button onClick={() => p.onReorderTrack(trk.id, 1)} title="Move Down"><ArrowDown size={10} /></button>
+                </div>
+              </div>
+              <div className="th-controls">
+                <button className={trk.muted ? 'active-warn' : ''} onClick={() => p.onUpdateTrack(trk.id, { muted: !trk.muted })} title="Mute">
+                  {trk.muted ? <VolumeX size={11} /> : <Volume2 size={11} />}
+                </button>
+                <button className={trk.solo ? 'active-solo' : ''} onClick={() => p.onUpdateTrack(trk.id, { solo: !trk.solo })} title="Solo">S</button>
+                <button className={trk.locked ? 'active-warn' : ''} onClick={() => p.onUpdateTrack(trk.id, { locked: !trk.locked })} title="Lock">
+                  {trk.locked ? <Lock size={11} /> : <Unlock size={11} />}
+                </button>
+                <button className={!trk.visible ? 'active-warn' : ''} onClick={() => p.onUpdateTrack(trk.id, { visible: !trk.visible })} title="Visibility">
+                  {trk.visible ? <Eye size={11} /> : <EyeOff size={11} />}
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="tracks-scroll" ref={tracksRef} onScroll={syncScroll} onDragOver={(e) => e.preventDefault()} onDrop={handleLayerDrop}>
+          <div className="tracks-canvas" style={{ width: trackWidthPx }} data-duration={total} data-scale={pxPerSec}>
+            <div className="time-ruler" {...scrubHandlers} title={p.lang==='ar'?'اسحب لتغيير موضع المؤشر':'Drag to scrub'}>
+              {ticks.map(tick=><span key={tick.sec} className="ruler-tick" style={{left:tick.x}}>{tick.label}</span>)}
+              <div ref={capRef} className="playhead-ruler-marker"><div className="playhead-cap"/></div>
+            </div>
+            <div ref={headRef} className="playhead-line" {...scrubHandlers} aria-label="Drag playhead"/>
+            {lanes}
           </div>
         </div>
       </div>

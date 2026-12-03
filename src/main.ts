@@ -682,9 +682,65 @@ function create() {
   });
 }
 
-if (process.argv.includes('--media-smoke-test')) {
+if (process.argv.includes('--media-smoke-test') || process.argv.includes('--smoke-test')) {
   const dir = process.env.MANARAH_SMOKE_USERDATA;
   if (dir && path.isAbsolute(dir)) app.setPath('userData', dir);
+}
+
+async function timelineSmoke(w: BrowserWindow) {
+  const wc=w.webContents;
+  const measure=()=>wc.executeJavaScript(`(()=>{const s=document.querySelector('.tracks-scroll'),r=document.querySelector('.time-ruler'),c=document.querySelector('.tracks-canvas'),h=document.querySelector('.playhead-line');if(!s||!r||!c||!h)return null;const b=s.getBoundingClientRect(),rb=r.getBoundingClientRect(),hb=h.getBoundingClientRect();const ticks=[...r.querySelectorAll('.ruler-tick')].map(t=>parseFloat(t.style.left));return {left:b.left,top:rb.top,w:s.clientWidth,h:s.clientHeight,scale:Number(c.dataset.scale),duration:Number(c.dataset.duration),width:c.offsetWidth,scroll:s.scrollLeft,head:hb.left,spacing:ticks.slice(1).map((x,i)=>x-ticks[i]),last:ticks.at(-1),time:document.querySelector('[data-testid="timeline-time"]').textContent};})()`);
+  const settle=()=>new Promise<void>(r=>setTimeout(r,140));
+  w.show();w.focus();await settle();
+  const base=await measure();
+  if(!base||base.duration!==0||base.w<200||base.width<base.w||base.last/base.scale<45||base.spacing.some((n:number)=>n<84))throw Error('Empty timeline ruler regression '+JSON.stringify(base));
+  const y=Math.round(base.top+10),x1=Math.round(base.left+base.w*.20),x2=Math.round(base.left+base.w*.65);
+  // CDP supplies the actual pressed-button bitmask on EVERY move. A mouseMove
+  // with buttons=0 cancels Chromium's implicit drag and releases pointer capture.
+  // This debugger session is strictly scoped to the explicit smoke-test path.
+  wc.debugger.attach('1.3');
+  try {
+    const event=async(type:'mousePressed'|'mouseMoved'|'mouseReleased',x:number,y:number,held=false)=>{
+      await wc.debugger.sendCommand('Input.dispatchMouseEvent',{type,x,y,
+        button:type==='mouseMoved'?(held?'left':'none'):'left',
+        buttons:held?1:0,clickCount:type==='mouseMoved'?0:1,pointerType:'mouse'});
+    };
+    await wc.executeJavaScript(`(()=>{window.__timelineSmokeEvents=[];for(const name of ['pointerdown','pointermove','pointerup','pointercancel','gotpointercapture','lostpointercapture'])document.addEventListener(name,e=>{const a=window.__timelineSmokeEvents;if(a.length<100)a.push({type:e.type,x:e.clientX,y:e.clientY,buttons:e.buttons,target:e.target.className});},true);})()`);
+    const requireHead=async(x:number,label:string)=>{
+      const measured=await measure();
+      if(!measured||Math.abs(measured.head-x)>5){
+        const events=await wc.executeJavaScript('window.__timelineSmokeEvents');
+        throw Error(label+' '+JSON.stringify({measured,events}));
+      }
+      return measured;
+    };
+    await event('mouseMoved',x1,y);await event('mousePressed',x1,y,true);await settle();
+    const first=await requireHead(x1,'Ruler press mismatch');
+    const mid=Math.round((x1+x2)/2);
+    await event('mouseMoved',mid,y,true);await settle();
+    await requireHead(mid,'Playhead midpoint drag failed before release');
+    await event('mouseMoved',x2,y,true);await settle();
+    const during=await requireHead(x2,'Playhead drag failed before release');
+    if(during.time===first.time)throw Error('Playhead timecode did not update while dragging');
+    await event('mouseReleased',x2,y);await settle();
+    const end=await requireHead(x2,'Ruler scrub release mismatch');
+    // The actual vertical handle is tested with a held button outside the ruler.
+    const ly=Math.round(base.top+44),x3=Math.round(base.left+base.w*.4);
+    await event('mouseMoved',Math.round(end.head),ly);await event('mousePressed',Math.round(end.head),ly,true);await settle();
+    await event('mouseMoved',x3,ly,true);await settle();
+    await requireHead(x3,'Playhead handle drag failed before release');
+    await event('mouseReleased',x3,ly);await settle();
+    await requireHead(x3,'Playhead handle release mismatch');
+    await wc.executeJavaScript(`document.querySelector('.tl-zoom button[title="Zoom in"]').click()`);await settle();
+    const zoomed=await measure();
+    if(!zoomed||zoomed.scale<=base.scale||zoomed.spacing.some((n:number)=>n<84))throw Error('Zoom ruler regression');
+    await wc.executeJavaScript(`document.querySelector('.tl-zoom button[title="Fit timeline"]').click()`);await settle();
+    const fitted=await measure();
+    if(!fitted||Math.abs(fitted.scale-base.scale)>.1||fitted.scroll>1)throw Error('Fit timeline regression');
+  } finally {
+    if(wc.debugger.isAttached())wc.debugger.detach();
+  }
+  console.log('TIMELINE POINTER SMOKE PASSED');
 }
 
 async function mediaSmoke(w: BrowserWindow) {
@@ -778,6 +834,7 @@ app.whenReady().then(async () => {
         if (!layout.dock || layout.modes < 11 || layout.screen < layout.viewport * 0.25) {
           throw Error('Dock layout smoke failed ' + JSON.stringify(layout));
         }
+        await timelineSmoke(w);
         if (process.argv.includes('--media-smoke-test')) await mediaSmoke(w);
         app.exit(0);
       } catch (e) {
