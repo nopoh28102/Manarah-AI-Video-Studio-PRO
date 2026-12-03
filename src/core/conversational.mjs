@@ -31,3 +31,24 @@ export function preferenceStore(storage,key,value){
  }
  try{const raw=JSON.parse(storage.getItem(key)||'null');if(!raw)return null;return {preset:['landscape','portrait','square','uhd','draft'].includes(raw.preset)?raw.preset:'landscape',music:raw.music===true,sfx:raw.sfx===true};}catch{return null;}
 }
+
+export function inferSound(prompt){
+ const s=String(prompt).toLowerCase();
+ const music=/(?:without|no) (?:background )?music|بدون موسيقى|من غير موسيقى|بلا موسيقى/.test(s)?false:/music|soundtrack|موسيقى|موسيقي/.test(s)?true:null;
+ const sfx=/(?:without|no) (?:sound effects|sfx)|بدون مؤثرات صوتية|من غير مؤثرات/.test(s)?false:/sound effects|\bsfx\b|مؤثرات صوتية/.test(s)?true:null;
+ return {music,sfx};
+}
+export function brandPalette(kit){
+ if(!kit)return null;
+ const result={};
+ for(const k of ['bgColor','primaryColor','accentColor','textColor']){
+  if(typeof kit[k]!=='string'||!/^#[0-9a-f]{6}$/i.test(kit[k]))return null;
+  result[k]=kit[k];
+ }
+ return result;
+}
+export function applyMotionPalette(scene,palette){
+ if(!palette)return scene;
+ const p=brandPalette(palette);if(!p)throw Error('Invalid brand palette');
+ return {...scene,background:p.bgColor,elements:scene.elements.map((e,i)=>({...e,color:e.kind==='text'?p.textColor:i%2===0?p.primaryColor:p.accentColor}))};
+}
