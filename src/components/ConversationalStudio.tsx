@@ -18,7 +18,7 @@ export default function ConversationalStudio(p:Props){
  const [preset,setPreset]=useState(p.project.preset),[seconds,setSeconds]=useState(6),[start,setStart]=useState(0);
  const [therapy,setTherapy]=useState(true),[music,setMusic]=useState(false),[sfx,setSfx]=useState(false),[voice,setVoice]=useState(''),[paid,setPaid]=useState(false);
  const [replace,setReplace]=useState(false),[working,setWorking]=useState(false);
- const [variants,setVariants]=useState(false);
+ const [variants,setVariants]=useState(false),[cloudQuality,setCloudQuality]=useState(false);
  const [autopilot,setAutopilot]=useState(false),[autoRender,setAutoRender]=useState(false),[visualReference,setVisualReference]=useState(false),[smartQuestions,setSmartQuestions]=useState(false);
  const [revision,setRevision]=useState(-1),[quality,setQuality]=useState(true),[voices,setVoices]=useState<any[]>([]),[clarification,setClarification]=useState('');
  const [brands,setBrands]=useState<any[]>([]),[brandId,setBrandId]=useState('');
@@ -114,9 +114,10 @@ export default function ConversationalStudio(p:Props){
      const grade:any={};for(const k of ['contrast','saturation','brightness','vignette']){const values=grades.map(x=>x[k]).filter(Number.isFinite);if(values.length)grade[k]=values.reduce((a,b)=>a+b,0)/values.length;}
      if(!raw||!therapy)plan.project={...plan.project,colorGrade:{...plan.project.colorGrade,...grade,enabled:true},grade:true};
     }
+    if(quality&&task==='idea'){const directed=await p.onRunJob('director_art_direction',{plan,style:'editorial'});if(directed)Object.assign(plan,directed);}
     setArtifact({type:'production',plan,key});
     say(tr('أعددت خطة من ','Prepared a plan with ')+plan.scenes.length+tr(' مشهد.',' scenes.'));
-    if(autopilot){const result=await p.onRunJob('pipeline_preflight',{plan,voice:raw?'':voice,qualityMode:quality?'local':'off',qualityCalls:0});setCheck(result||null);if(result?.ready){say(tr('فحص الجاهزية التلقائي ناجح؛ راجع الخطة واعتمد الرندر.','Automatic preflight passed; review the plan and approve rendering.'));if(autoRender)await renderPlan(plan,nextMusic,nextSfx);}else{say(tr('الإنتاج توقف عند متطلبات الجاهزية.','Autopilot paused at preflight requirements.'));}}
+    if(autopilot){const result=await p.onRunJob('pipeline_preflight',{plan,voice:raw?'':voice,qualityMode:quality?(cloudQuality&&!(raw&&therapy)?'cloud':'local'):'off',qualityCalls:quality&&cloudQuality&&!(raw&&therapy)?8:0});setCheck(result||null);if(result?.ready){say(tr('فحص الجاهزية التلقائي ناجح؛ راجع الخطة واعتمد الرندر.','Automatic preflight passed; review the plan and approve rendering.'));if(autoRender)await renderPlan(plan,nextMusic,nextSfx);}else{say(tr('الإنتاج توقف عند متطلبات الجاهزية.','Autopilot paused at preflight requirements.'));}}
     else say(tr('راجع الخطة ثم افحص الجاهزية.','Review and run preflight.'));
    }
    conversation.current=external?composeBrief(previous,actual,[],6500):actual.slice(0,6500);
@@ -124,13 +125,15 @@ export default function ConversationalStudio(p:Props){
  }
  async function preflight(){
   if(!valid||artifact?.type!=='production')return;
-  await serial(async()=>{const r=await p.onRunJob('pipeline_preflight',{plan:artifact.plan,voice:task==='idea'?voice:'',qualityMode:quality?'local':'off',qualityCalls:0});setCheck(r||null);if(r)say(r.ready?tr('الفحص ناجح؛ يمكنك بدء الإنتاج.','Preflight passed; ready to produce.'):tr('توجد متطلبات ناقصة؛ راجع القائمة.','Requirements missing; review the list.'));});
+  await serial(async()=>{const r=await p.onRunJob('pipeline_preflight',{plan:artifact.plan,voice:task==='idea'?voice:'',qualityMode:quality?(cloudQuality&&!(task==='raw'&&therapy)?'cloud':'local'):'off',qualityCalls:quality&&cloudQuality&&!(task==='raw'&&therapy)?8:0});setCheck(r||null);if(r)say(r.ready?tr('الفحص ناجح؛ يمكنك بدء الإنتاج.','Preflight passed; ready to produce.'):tr('توجد متطلبات ناقصة؛ راجع القائمة.','Requirements missing; review the list.'));});
  }
  async function renderPlan(plan:any,useMusic=music,useSfx=sfx){
    if(!confirm(tr('اعتماد المشاهد والمصادر والتراخيص وبدء الرندر؟','Approve scenes, sources, licenses and start rendering?')))return;
    if(((task==='idea'&&voice)||(paid&&(useMusic||useSfx)))&&!confirm(tr('قد تستهلك خدمات ElevenLabs رصيداً من حسابك. هل توافق؟','ElevenLabs may consume account credits. Approve?')))return;
+   const useCloudQuality=quality&&cloudQuality&&!(task==='raw'&&therapy);
+   if(useCloudQuality&&!confirm(tr('المراجعة البصرية قد ترسل لقطات ونصوص المشاهد العامة إلى Codex وتستخدم حتى 8 طلبات. هل توافق؟','Visual review may send public scene frames and text to Codex and use up to eight requests. Approve?')))return;
    const output=await api.output('mp4');if(!output)return;
-   const r=await p.onRunJob('director_execute',{plan,output,voice:task==='idea'?voice:'',music:useMusic,sfx:useSfx,fullFrame:task==='idea',encoder:'libx264',performanceMode:'auto',qualityOptions:quality?{mode:'local',maxScenes:2,maxCalls:0,approved:true}:undefined,soundOptions:{mode:paid&&(useMusic||useSfx)?'compose':'local',approved:paid&&(useMusic||useSfx),maxEffects:6,musicVolume:.1,sfxVolume:.16}});
+   const r=await p.onRunJob('director_execute',{plan,output,voice:task==='idea'?voice:'',music:useMusic,sfx:useSfx,fullFrame:task==='idea',encoder:'libx264',performanceMode:'auto',qualityOptions:quality?{mode:useCloudQuality?'cloud':'local',maxScenes:2,maxCalls:useCloudQuality?8:0,approved:true}:undefined,soundOptions:{mode:paid&&(useMusic||useSfx)?'compose':'local',approved:paid&&(useMusic||useSfx),maxEffects:6,musicVolume:.1,sfxVolume:.16}});
    if(!r?.project||!r?.media){say(tr('لم يكتمل الإنتاج؛ راجع تقرير الخطأ.','Production failed; check the error report.'));return;}
    p.onDirectorResult(r);clear();say(tr('اكتمل الرندر وأُضيف المشروع القابل للتحرير. راجع النتيجة في المعاينة.','Render complete; editable project loaded. Review the result in the monitor.'));
  }
@@ -168,6 +171,7 @@ export default function ConversationalStudio(p:Props){
    {(music||sfx)&&<label><input type="checkbox" checked={paid} disabled={busy} onChange={e=>{setPaid(e.target.checked);setCheck(null);}}/>ElevenLabs {tr('توليد مدفوع اختياري','optional paid generation')}</label>}
    {task==='idea'&&<><button disabled={busy} onClick={()=>void serial(async()=>{if(!confirm(tr('الاتصال بمكتبة أصوات حساب ElevenLabs؟','Connect to your ElevenLabs voice library?')))return;const r=await p.onRunJob('eleven_voice_library',{});if(r?.voices)setVoices(r.voices);})}>{tr('تحميل أصوات حسابي','Load account voices')}</button><label>{tr('التعليق الصوتي','Narration voice')}<select value={voice} disabled={busy} onChange={e=>{setVoice(e.target.value);setCheck(null);}}><option value="">{tr('بدون تعليق مولد','No generated narration')}</option>{voices.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}</select></label></>}
    <label><input type="checkbox" checked={quality} disabled={busy} onChange={e=>{setQuality(e.target.checked);setCheck(null);}}/>{tr('فحص وإصلاح محلي للتصميم (حتى مشهدين)','Local design review and repair (up to two scenes)')}</label>
+   {quality&&!(task==='raw'&&therapy)&&<label><input type="checkbox" checked={cloudQuality} disabled={busy} onChange={e=>{setCloudQuality(e.target.checked);setCheck(null);}}/>{tr('مراجعة بصرية متقدمة عبر Codex (حتى 8 طلبات، مشهدان)','Advanced Codex visual review (up to 8 calls, 2 scenes)')}</label>}
    <button disabled={busy||!valid} onClick={()=>void preflight()}>{tr('فحص الجاهزية','Check readiness')}</button>
    {check&&<><small>{check.ready?tr('جاهز','Ready'):tr('متطلبات ناقصة','Missing requirements')} · {check.estimatedSeconds}s</small>{[...(check.issues||[]),...(check.scenes||[]).flatMap((s:any)=>s.errors.map((e:string)=>s.scene+': '+e))].map((x:any,i:number)=><p key={i}>{x}</p>)}</>}
    <button disabled={busy||!valid||!check?.ready} onClick={()=>void execute()}>{tr('إنتاج الفيديو والرندر','Produce and render video')}</button>
