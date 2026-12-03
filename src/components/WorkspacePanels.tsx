@@ -43,6 +43,9 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
   const layer = p.project.layers[p.selectedLayer];
   const total = totalTimelineDuration(p.project.clips);
 
+  const [trackRoi,setTrackRoi]=useState({x:.25,y:.25,width:.25,height:.25});
+  const [trackResult,setTrackResult]=useState<any>(null);
+  const [trackFingerprint,setTrackFingerprint]=useState('');
   const [directorMode,setDirectorMode] = useState('raw');
   const [directorBrief,setDirectorBrief] = useState('');
   const [directorEncoder,setDirectorEncoder]=useState('libx264');
@@ -335,6 +338,13 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
       <div className="inspector-scroll">
         {(p.mode==='ai'||p.mode==='motion') && <OriginalMotionWorkspace project={p.project} lang={p.lang} busy={p.busy} layer={layer} onRunJob={p.onRunJob} onInsert={p.onOriginalMotion}/>}
         {p.mode==='ai' && <CreativeWorkspace project={p.project} lang={p.lang} busy={p.busy} onRunJob={p.onRunJob} onApply={p.onCreativeApply} onSeek={p.onCreativeSeek}/> }
+        {p.mode==='ai'&&clip&&layer&&<div className="card-section">
+          <div className="sec-title">{tr('تتبع عنصر خفيف — بدون نموذج ضخم','Lightweight object tracking — no model')}</div>
+          <small>{tr('حدد مستطيلاً من أول إطار بإحداثيات نسبية 0–1. اختر فيديو بسيطاً مطابق الأبعاد وطبقة مرئية بنفس مدة اللقطة.','Select a first-frame normalized source rectangle (0–1). Use a simple matching-aspect clip and visual layer aligned with the clip.')}</small>
+          {(['x','y','width','height'] as const).map(k=><label key={k}>{k}<input type="number" min={0} max={1} step={.01} value={trackRoi[k]} disabled={p.busy} onChange={e=>{setTrackRoi(v=>({...v,[k]:Number(e.target.value)}));setTrackResult(null);}}/></label>)}
+          <button disabled={p.busy||!layer.path||!['image','overlay','motion','character'].includes(layer.kind)||!!clip.reverse||!!clip.freezeFrame||!!clip.cameraTrack||!!clip.crop||(clip.speed??1)!==1||p.project.clips.some(c=>c.transitionIn&&c.transitionIn.type!=='none')||!!layer.locked||p.project.tracks.some(t=>t.id===layer.trackId&&t.locked)||Math.abs(layer.duration-(clip.end-clip.start))>.05||Math.abs(layer.start-p.project.clips.slice(0,p.selectedClip).reduce((n,c)=>n+(c.end-c.start)/(c.speed??1)+(c.freezeFrame??0),0))>.05} onClick={()=>{const key=JSON.stringify([clip,layer,trackRoi,p.project.preset]);setTrackResult(null);void p.onRunJob('light_track',{source:clip.path,start:clip.start,end:clip.end,roi:trackRoi},(r:any)=>{setTrackResult(r);setTrackFingerprint(key);});}}>{tr('تحليل المسار','Track selected rectangle')}</button>
+          {trackResult&&<><small>{trackResult.points.length} samples · {tr('راجع النتيجة بصرياً','Review visually')}</small><button disabled={p.busy||trackFingerprint!==JSON.stringify([clip,layer,trackRoi,p.project.preset])} onClick={()=>{if(confirm('Apply tracked x/y keyframes to selected overlay?')){p.onUpdateLayer(p.selectedLayer,{keyframes:[...(layer.keyframes||[]).filter(k=>k.property!=='x'&&k.property!=='y'),...trackResult.keyframes]});setTrackResult(null);}}}>{tr('تطبيق مفاتيح الحركة','Apply tracking keyframes')}</button></>}
+        </div>}
         {p.mode==='ai' && <div className="card-section">
           <div className="sec-title"><Sparkles size={15}/> {tr('المخرج التنفيذي الذكي','AI Executive Director')}</div>
           <p>{tr('خطة واحدة قابلة للمراجعة ثم تنفيذ ورندر المشروع.','One reviewable plan, then execute and render the editable project.')}</p>

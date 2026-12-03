@@ -685,6 +685,16 @@ def render_v2(project, output, encoder='libx264', progress=lambda s: None):
                     y1 = int(h * _finite(ky[-1]['value'], 0.05, 0.0, 0.95))
                 ex = f'{x0}+({x1-x0})*(t-{start:.4f})/{length:.4f}' if x1 != x0 else str(x0)
                 ey = f'{y0}+({y1-y0})*(t-{start:.4f})/{length:.4f}' if y1 != y0 else str(y0)
+                # Preserve every linear position keyframe, rather than only endpoints.
+                def linear_curve(points,scale,fallback):
+                    if not points or len(points)>81 or any(k.get('easing','linear')!='linear' for k in points):return fallback
+                    pairs=sorted((_finite(k.get('time'),0,0,length),scale*_finite(k.get('value'),0,0,.95)) for k in points)
+                    if any(b[0]<=a[0] for a,b in zip(pairs,pairs[1:])):return fallback
+                    expr=f'{pairs[-1][1]:.4f}'
+                    for (ta,va),(tb,vb) in reversed(list(zip(pairs,pairs[1:]))):
+                        expr=f'if(lt(t\\,{start+tb:.4f})\\,{va:.4f}+({vb-va:.4f})*clip((t-{start+ta:.4f})/{tb-ta:.4f}\\,0\\,1)\\,{expr})'
+                    return expr
+                ex=linear_curve(kx,w,ex);ey=linear_curve(ky,h,ey)
                 fc.append(f'[{cur_v}][ov{in_idx}]overlay=x={ex}:y={ey}:eval=frame:eof_action=pass:repeatlast=0:enable=between(t\\,{start:.4f}\\,{start+length:.4f})[v{in_idx}]')
                 cur_v = f'v{in_idx}'
                 in_idx += 1

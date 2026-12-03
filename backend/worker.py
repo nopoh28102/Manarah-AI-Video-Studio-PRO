@@ -75,6 +75,11 @@ from motion_compiler import starter as original_starter, plan as original_plan, 
 from creative_preview import preview as creative_preview
 
 def execute(op,d):
+    if op=='light_track':
+        from light_tracking import track,layer_keys
+        result=track(d['source'],d['start'],d['end'],d['roi'],progress)
+        result['keyframes']=layer_keys(result['points'],result['duration'])
+        return result
     if op in ('production_runs','production_recover'):
         from production_journal import list_runs,recover
         return list_runs() if op=='production_runs' else recover(d['runId'])
