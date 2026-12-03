@@ -78,6 +78,9 @@ def execute(op,d):
     if op=='conversational_reference':
         from conversational_director import reference
         return reference(d['path'],d.get('visual',False),d.get('approved',False))
+    if op=='conversational_compare':
+        from conversational_director import compare_variants
+        return compare_variants(d['before'],d['after'],d['beforeScene'],d['afterScene'],d.get('visual',False),d.get('approved',False))
     if op=='conversational_clarify':
         from conversational_director import clarify
         return clarify(d['brief'],d['provider'],d['task'],d.get('approved',False))
