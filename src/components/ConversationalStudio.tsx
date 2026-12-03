@@ -39,16 +39,17 @@ export default function ConversationalStudio(p:Props){
   const request=text.trim();if(!request)return;
   await serial(async()=>{
    const external=provider!=='local-deterministic';
-   if(external&&!confirm(tr('إرسال وصف العمل العام وقياسات المراجع فقط إلى حساب الذكاء الاصطناعي؟ لا ترسل معلومات خاصة أو علاجية.','Send public brief and reference metrics to the selected AI account? Do not include private or patient information.')))return;
+   if(external&&(task==='raw'||task==='edit')&&therapy){say(tr('للحفاظ على الخصوصية العلاجية، اختر المحرك المحلي.','For patient privacy, select the local provider.'));return;}
+   if(external&&!confirm(tr('إرسال وصف العمل العام وقياسات المراجع ومقتطفات النص عند المونتاج إلى حساب الذكاء الاصطناعي؟ لا ترسل معلومات خاصة أو علاجية.','Send public brief, reference metrics and matching video transcript excerpts (for editing) to the selected AI account? Do not include private or patient information.')))return;
    if((task==='raw'||task==='edit')&&!p.project.clips.length){say(tr('أضف فيديو إلى التايم لاين أولاً.','Import video into the timeline first.'));return;}
    const previous=conversation.current;
    const combined=external&&previous?previous+'\nRevision: '+request:request;
    const style=styleSummary(refs);
-   const brief=external&&style.length?combined+'\nReference style metrics (inspiration only; do not copy assets): '+JSON.stringify(style):combined;
-   const old=artifact;clear();setText('');setMessages(v=>[...v,{role:'user',text:request}]);
+   const brief=external&&style.length?combined.slice(0,5000)+'\nReference style metrics (inspiration only; do not copy assets): '+JSON.stringify(style):combined;
+   clear();setText('');setMessages(v=>[...v,{role:'user',text:request}]);
    if(task==='motion'){
     const target=replace?p.layer:undefined;
-    if(replace&&(!target||target.locked||p.project.tracks.some(t=>t.id===target.trackId&&t.locked))){say(tr('حدد طبقة موشن غير مقفلة.','Select an unlocked motion layer.'));return;}
+    if(replace&&(!target||target.engineMetadata?.templateId!=='original-scene-v1'||target.locked||p.project.tracks.some(t=>t.id===target.trackId&&t.locked))){say(tr('حدد طبقة موشن غير مقفلة.','Select an unlocked motion layer.'));return;}
     const scene=await p.onRunJob(external?'original_motion_plan':'original_motion_starter',external?{brief:brief.slice(0,8000),provider,preset:p.project.preset,duration:seconds}:{title:request.slice(0,80),points:request.split('\n').slice(1,5),preset:p.project.preset,duration:seconds});
     if(!scene){say(tr('لم يكتمل التصميم.','Motion design failed.'));return;}
     const rendered=await p.onRunJob('original_motion_render',{scene});
@@ -85,9 +86,9 @@ export default function ConversationalStudio(p:Props){
   if(!valid||!check?.ready||artifact?.type!=='production')return;
   await serial(async()=>{
    if(!confirm(tr('اعتماد المشاهد والمصادر والتراخيص وبدء الرندر؟','Approve scenes, sources, licenses and start rendering?')))return;
-   if((voice||paid)&&!confirm(tr('قد تستهلك خدمات ElevenLabs رصيداً من حسابك. هل توافق؟','ElevenLabs may consume account credits. Approve?')))return;
+   if(((task==='idea'&&voice)||(paid&&(music||sfx)))&&!confirm(tr('قد تستهلك خدمات ElevenLabs رصيداً من حسابك. هل توافق؟','ElevenLabs may consume account credits. Approve?')))return;
    const output=await api.output('mp4');if(!output)return;
-   const r=await p.onRunJob('director_execute',{plan:artifact.plan,output,voice:task==='idea'?voice:'',music,sfx,fullFrame:task==='idea',encoder:'libx264',performanceMode:'auto',soundOptions:{mode:paid?'compose':'local',approved:paid,maxEffects:6,musicVolume:.1,sfxVolume:.16}});
+   const r=await p.onRunJob('director_execute',{plan:artifact.plan,output,voice:task==='idea'?voice:'',music,sfx,fullFrame:task==='idea',encoder:'libx264',performanceMode:'auto',soundOptions:{mode:paid&&(music||sfx)?'compose':'local',approved:paid&&(music||sfx),maxEffects:6,musicVolume:.1,sfxVolume:.16}});
    if(!r){say(tr('لم يكتمل الإنتاج؛ راجع تقرير الخطأ.','Production failed; check the error report.'));return;}
    p.onDirectorResult(r);clear();say(tr('اكتمل الرندر وأُضيف المشروع القابل للتحرير. راجع النتيجة في المعاينة.','Render complete; editable project loaded. Review the result in the monitor.'));
   });
