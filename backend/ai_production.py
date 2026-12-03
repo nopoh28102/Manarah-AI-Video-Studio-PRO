@@ -32,10 +32,13 @@ def semantic_context(project,model='',speech=False,interval=5,progress=lambda s:
                 steps=max(1,math.ceil((hi-lo)/interval))
                 for n in range(steps):times.add(round(lo+(hi-lo)*(n+.5)/steps,3))
             item['sample_times']=sorted(times)
-        if model and sum(len(i['sample_times']) for i in observations)>240:raise ValueError('Too many vision samples; divide the project into shorter sections')
+        if model and (model!='codex-vision' or sum(len(i['sample_times']) for i in observations)>16):raise ValueError('Cloud frame review supports up to 16 stills per operation')
         for item,(p,a,b,audio) in zip(observations,clips):
             progress('Semantic evidence: clip '+str(item['index']+1))
-            if model:item['visual_observations']=[{'time':t,'description':vision_frame(p,t,model)} for t in item['sample_times']]
+            if model:
+                from cloud_vision import observe
+                item['visual_observations']=[]
+                for i in range(0,len(item['sample_times']),8):item['visual_observations'].extend(observe(p,item['sample_times'][i:i+8]))
             if speech and audio:
                 wav=Path(tmp)/f"{item['index']}.wav";srt=wav.with_suffix('.srt')
                 ff(['-ss',str(a),'-i',str(p),'-t',str(b-a),'-vn','-ac','1','-ar','16000',str(wav)])

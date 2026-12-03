@@ -135,7 +135,7 @@ def plan_idea(brief,preset='landscape',provider='local-deterministic',progress=l
     for sc in source:
         title=clean(sc.get('title'),80); items=[clean(x,80) for x in sc.get('items',[])[:3]]
         scenes.append({'title':title,'items':items,'narration':clean(sc.get('narration'),600),
-          'templateId':sc.get('templateId','educational-explainer'),'duration':round(float(sc.get('seconds',5)),3),'route':'auto','selected':True})
+          'templateId':sc.get('templateId','educational-explainer'),'duration':round(float(sc.get('seconds',5)),3),'route':sc.get('route','auto'),'sfxPrompt':sc.get('sfxPrompt',''),'selected':True})
     design={} if provider=='local-deterministic' else {'colorGrade':session['blueprint']['colorGrade'],'audioMaster':session['blueprint']['audioMaster']}
     return {'mode':'idea','brief':clean(brief,8000),'project':migrate_to_v2({'preset':preset,'clips':[],'layers':[],**design}),
       'scenes':scenes,'decisions':decisions,'notes':['Offline uses supplied script; cloud planning requires factual review.'],'reviewRequired':True,'provider':provider}
@@ -147,7 +147,7 @@ def plan_blueprint(blueprint,preset):
     scenes=[]
     for s in bp['scenes']:
         scenes.append({'title':clean(s['title'],80),'items':[clean(x,80) for x in s['items'][:3]],'narration':s['narration'],
-          'templateId':s['templateId'],'duration':s['seconds'],'route':'auto','selected':True})
+          'templateId':s['templateId'],'duration':s['seconds'],'route':s.get('route','auto'),'sfxPrompt':s.get('sfxPrompt',''),'selected':True})
     return {'mode':'idea','brief':bp['title'],'project':migrate_to_v2({'preset':preset,'clips':[],'layers':[],
        'colorGrade':bp['colorGrade'],'audioMaster':bp['audioMaster']}),'scenes':scenes,'reviewRequired':True,'provider':'local-deterministic'}
 

@@ -39,7 +39,7 @@ def safe_adjust(project,settings):
 def review_loop(project,brief,model,output,progress=lambda s:None,ask=call_agent,observe=vision_frame):
     """Cloud frame reviewer proposes a bounded correction; render both candidates, compare.
     The selected file is still a draft for human approval, not autonomous publication."""
-    if not model or not re.fullmatch(r'[A-Za-z0-9._:/-]{1,120}',model) or 'cloud' in model.lower():raise ValueError('Choose approved Codex frame review')
+    if model!='codex-vision':raise ValueError('Choose approved Codex frame review')
     if not 1<=len(brief.strip())<=8000:raise ValueError('Enter visual production brief')
     validate(project);out=new_output(output)
     with tempfile.TemporaryDirectory(dir=out.parent,prefix='artistic-') as tmp:

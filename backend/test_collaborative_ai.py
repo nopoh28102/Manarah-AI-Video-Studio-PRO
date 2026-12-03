@@ -23,3 +23,26 @@ class CollaborationTests(unittest.TestCase):
         with self.assertRaises(ValueError):invoke_provider('ollama','test')
         with self.assertRaises(PermissionError):invoke_provider('collaborative','test',local_only=True)
         self.assertNotIn('ollama',provider_capabilities()['providers'])
+
+    def test_three_agents_to_actual_director_export(self):
+        import os,tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from orchestrator import run_12_agent_studio,AGENT_ROLES_12
+        from executive_director import plan_idea,execute
+        providers=[]
+        def fake(provider,prompt,model='',**kw):
+            n=len(providers);providers.append(provider)
+            result={'decisions':[{'role':r[0],'notes':'reviewed '+r[0]} for r in AGENT_ROLES_12[n*4:(n+1)*4]]}
+            if n==2:result['blueprint']={'title':'A visual lesson','scenes':[{'title':'A visual lesson','narration':'A visual lesson','items':['First','Second'],'seconds':3,'route':'original-motion','sfxPrompt':'soft paper turn'}]}
+            return result
+        def studio(brief,provider,**kw):return run_12_agent_studio(brief,provider,ask=fake,**kw)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d,patch.dict(os.environ,{'MANARAH_DB':str(Path(d)/'db.sqlite')}),patch('executive_director.run_12_agent_studio',side_effect=studio):
+            plan=plan_idea('A visual lesson','draft','collaborative')
+            self.assertEqual(providers,['claude','antigravity','codex'])
+            self.assertEqual(len(plan['decisions']),12)
+            self.assertEqual(plan['scenes'][0]['route'],'original-motion')
+            self.assertEqual(plan['scenes'][0]['sfxPrompt'],'soft paper turn')
+            r=execute(plan,Path(d)/'result.mp4')
+            self.assertTrue(r['review']['decoded'])
+            self.assertEqual(r['project']['clips'][0]['engineMetadata']['templateId'],'original-scene-v1')

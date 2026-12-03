@@ -64,6 +64,6 @@ def preview(project,plan,model='',progress=lambda s:None):
     rating={'choice':'undetermined','reason':'Human comparison required'}
     if model and abs(results[0]['duration']-results[1]['duration'])<=.15:
         try:rating=compare(results[0]['output'],results[1]['output'],'Compare the reviewed edit commands: '+json.dumps(plan['commands'],ensure_ascii=False),model)
-        except Exception:rating={'choice':'undetermined','reason':'Local vision unavailable; human comparison required'}
+        except Exception:rating={'choice':'undetermined','reason':'Cloud frame review unavailable; human comparison required'}
     return {'base':plan['base'],'planDigest':digest(plan),'source':source,'candidates':results,
         'rating':rating,'humanApprovalRequired':True}

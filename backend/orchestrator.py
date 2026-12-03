@@ -113,6 +113,7 @@ def provider_capabilities():
     return {
         'providers': providers,
         'noSilentPaidFallback': True,
+        'collaboration':{'providers':['claude','antigravity','codex'],'available':all(providers[p]['installed'] for p in ('claude','antigravity','codex')),'callsPerPlan':3,'authentication':'not tested','fallback':'explicit user choice only'},
         'recommendedForScript': 'claude' if providers['claude']['installed'] else ('codex' if providers['codex']['installed'] else ('antigravity' if providers['antigravity']['installed'] else 'local-deterministic')),
         'recommendedForCode': 'codex' if providers['codex']['installed'] else ('claude' if providers['claude']['installed'] else ('antigravity' if providers['antigravity']['installed'] else 'local-deterministic')),
     }
@@ -246,6 +247,7 @@ def run_12_agent_studio(brief, provider='local-deterministic', model='', project
     if provider not in ('codex', 'claude', 'antigravity', 'collaborative', 'both', 'local-deterministic'):
         raise ValueError('Unknown provider')
 
+    if local_only and provider!='local-deterministic':raise PermissionError('Cloud collaboration is blocked in local-only mode')
     session_id = uuid.uuid4().hex[:12]
     decisions = []
     shared_state = {
@@ -290,7 +292,7 @@ def run_12_agent_studio(brief, provider='local-deterministic', model='', project
                 '"blueprint":{"title":"...","preset":"landscape","colorGrade":{"enabled":true,"contrast":1.06,"saturation":1.08,"temperature":0.04,"vignette":0.15},'
                 '"audioMaster":{"platformPreset":"youtube","targetLufs":-14,"truePeak":-1,"ducking":true},'
                 '"scenes":[{"id":"scene-1","title":"...","subtitle":"...","badge":"...","templateId":"one of ' + ','.join(tpl_ids[:8]) + '",'
-                '"items":["...","..."],"narration":"short Arabic narration","seconds":5,"transition":"dissolve"}]}}'
+                '"items":["...","..."],"narration":"short Arabic narration","seconds":5,"transition":"dissolve","route":"auto|motion|original-motion|manim-2d|manim-network|manim-orbit|opus-title","sfxPrompt":"optional original sound description"}]}}'
                 if is_final else
                 '{"decisions":[{"role":"...","notes":"concise actionable decision"}]}'
             )
@@ -300,7 +302,7 @@ def run_12_agent_studio(brief, provider='local-deterministic', model='', project
                 f'Prior decisions: {json.dumps(decisions, ensure_ascii=False)[:12000]}\n'
                 f'User brief: {brief}\n'
                 f'Return ONLY valid JSON matching: {schema_hint}\n'
-                'Prioritize high-craft Arabic educational clarity, RTL typography, and therapy-safe pacing. No tools or code.'
+                'Prioritize high-craft Arabic educational clarity, RTL typography, and therapy-safe pacing. Select original-motion for a new diagram or typographic composition; Manim for a geometric explanation; Opus for titles. Never invent footage, paths, statistics or claims. No tools or code.'
             )
             res = ask(active_prov, prompt, model, local_only=local_only)
             returned = {d.get('role'): d.get('notes', '') for d in res.get('decisions', []) if isinstance(d, dict)}
@@ -349,6 +351,8 @@ def _validate_blueprint(bp):
             'items': [str(x)[:100] for x in (s.get('items') or [])[:4]],
             'narration': str(s.get('narration', ''))[:600],
             'seconds': secs,
+            'route':s.get('route') if s.get('route') in ('auto','motion','original-motion','manim-2d','manim-network','manim-orbit','opus-title') else 'auto',
+            'sfxPrompt':str(s.get('sfxPrompt') or '')[:500],
             'transition': s.get('transition', 'dissolve') if s.get('transition') in ('none', 'fade', 'dissolve', 'slideleft', 'slideright', 'wipeleft', 'fadeblack') else 'dissolve',
         })
     return {
