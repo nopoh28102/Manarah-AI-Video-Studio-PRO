@@ -135,7 +135,9 @@ def execute(op,d):
     if op=='director_execute':
         from pipeline_preflight import inspect
         check=inspect(d['plan'],d.get('voice',''),d.get('character'),bool(d.get('executionOptions')),(d.get('qualityOptions') or {}).get('mode','off'),(d.get('qualityOptions') or {}).get('maxCalls',0))
-        if not check['ready']:raise ValueError('Production preflight failed: '+'; '.join(check['issues']+[f"Scene {s['scene']}: "+', '.join(s['errors']) for s in check['scenes'] if s['errors']))
+        if not check['ready']:
+            errors=check['issues']+[f"Scene {s['scene']}: "+', '.join(s['errors']) for s in check['scenes'] if s['errors']]
+            raise ValueError('Production preflight failed: '+'; '.join(errors))
         return director_execute(d['plan'],d['output'],d.get('voice',''),bool(d.get('music')),bool(d.get('sfx')),bool(d.get('fullFrame')),d.get('encoder','libx264'),bool(d.get('science')),d.get('scienceProvider','local-deterministic'),progress,d.get('creativeModel',''),d.get('character'),d.get('soundOptions'),d.get('executionOptions'),d.get('qualityOptions'))
     if op=='commercial_stock_status':return commercial_stock_status()
     if op=='commercial_stock_search':return commercial_stock_search(d['provider'],d['kind'],d['query'])
