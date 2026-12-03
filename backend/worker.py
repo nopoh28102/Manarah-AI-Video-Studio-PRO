@@ -74,6 +74,9 @@ from creative_core import index_video,search_index,plan_edit,apply_edit,preferen
 from motion_compiler import starter as original_starter, plan as original_plan, render as original_render
 
 def execute(op,d):
+    if op=='render_cache_status':
+        from render_cache import status
+        return status(d.get('clear') is True)
     if op=='original_motion_starter':return original_starter(d['title'],d.get('points',[]),d['preset'],d['duration'])
     if op=='original_motion_plan':return original_plan(d['brief'],d['preset'],d['duration'],d.get('provider','local-deterministic'),d.get('model',''))
     if op=='original_motion_render':return original_render(d['scene'],progress)

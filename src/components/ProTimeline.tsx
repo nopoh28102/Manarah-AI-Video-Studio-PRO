@@ -60,12 +60,7 @@ export default function ProTimeline(p: ProTimelineProps) {
 
   const snapPoints = useMemo(() => {
     const pts = [0, p.playhead, total];
-    let pos = 0;
-    for (const c of p.project.clips) {
-      pts.push(pos);
-      pos += effectiveClipDuration(c);
-      pts.push(pos);
-    }
+    p.project.clips.forEach((c,i)=>{const pos=clipOffsetAt(p.project.clips,i);pts.push(pos,pos+effectiveClipDuration(c));});
     for (const l of p.project.layers) {
       pts.push(l.start, l.start + l.duration);
     }

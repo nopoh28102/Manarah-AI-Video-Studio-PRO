@@ -77,7 +77,7 @@ def index_video(project,vision='',therapy=True,progress=lambda s:None):
     for clip,r in zip(p['clips'],report['clips']):
         dur=effective_clip_duration(clip)
         tr=clip.get('transitionIn') or {}
-        overlap=min(float(tr.get('duration',.5)),dur*.45,3) if offset and tr.get('type','none')!='none' else 0
+        overlap=min(max(.05,min(3,float(tr.get('duration',.5)))),dur*.45,offset*.45) if offset and tr.get('type','none')!='none' else 0
         overlap=max(0,overlap)
         base=offset-overlap
         speed=clip['speed'];a=clip['start'];b=clip['end']
