@@ -587,7 +587,7 @@ export default function App() {
                onIngestVisuals={handleIngestVisuals}
                onDirectorResult={handleDirectorResult}
                onProductionRecover={async r=>{const pr=r?.project;if(!pr)return;const paths=[...new Set<string>([...(pr.clips||[]).map((c:any)=>c.path),...(pr.layers||[]).map((l:any)=>l.path),pr.music,pr.subtitles].filter(Boolean))];const opened:Asset[]=paths.length?await api.reopen(paths):[];if(opened.length!==paths.length){message('Recovery requires access to all source assets.');return;}opened.forEach(remember);commitProject(pr);setSelectedClip(0);setSelectedLayer(-1);setPlaying(false);setPlayhead(0);setMonitorMode('live');message('Recovered editable checkpoint; unfinished tasks were not rerun.');}}
-               onCreativeApply={next=>{commitProject(next);setSelectedClip(0);setSelectedLayer(-1);setPlaying(false);setPlayhead(0);setMonitorMode('live');message('Creative edit applied — Undo available');}}
+               onCreativeApply={(next,asset)=>{if(asset)remember(asset);commitProject(next);setSelectedClip(0);setSelectedLayer(-1);setPlaying(false);setPlayhead(0);setMonitorMode('live');message('Creative edit applied — Undo available');}}
                onCreativeSeek={time=>{setPlaying(false);setPlayhead(time);setMonitorMode('live');}}
                onOriginalMotion={handleOriginalMotion}
                onIngestAudio={handleIngestAudio}
