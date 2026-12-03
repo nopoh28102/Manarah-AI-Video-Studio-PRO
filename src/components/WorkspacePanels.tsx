@@ -24,6 +24,7 @@ interface WorkspacePanelsProps {
   onRunJob: <T = any>(op: string, data: any, onDone?: (r: T) => void) => Promise<T | undefined>;
   onIngestRendered: (r: any, label?: string) => void;
   onDirectorResult: (r: any) => void;
+  onProductionRecover: (r:any)=>Promise<void>;
   onCreativeApply: (project: ProjectV2) => void;
   onCreativeSeek: (time: number) => void;
   onOriginalMotion: (r:any,start:number,replaceId?:string)=>void;
@@ -71,6 +72,7 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
   const [directorCharacter,setDirectorCharacter] = useState<any>({});
   const [directorVision,setDirectorVision] = useState('');
   const [directorResult,setDirectorResult] = useState<any>(null);
+  const [productionRuns,setProductionRuns] = useState<any[]>([]);
   const [stockProvider,setStockProvider] = useState('commons');
   const [stockKind,setStockKind] = useState('video');
   const [stockSearched,setStockSearched] = useState('');
@@ -410,6 +412,10 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
             <label className="check-row"><input type="checkbox" checked={directorApproved} disabled={p.busy} onChange={e=>setDirectorApproved(e.target.checked)}/>{tr('راجعت الخطة والمصادر والتراخيص وأوافق على المعالجة والخدمات المختارة','I reviewed the plan, sources, licenses and selected processing/services')}</label>
             <button disabled={p.busy||!directorApproved||(soundMode!=='local'&&(directorMusic||directorSfx)&&(!soundApproved||(soundMode==='video'&&(!directorMusic||(directorMode==='raw'&&directorTherapy)))))||directorKey!==JSON.stringify(p.project)||directorPlan.scenes.some((s:any)=>s.selected&&((s.route==='stock'&&!s.stock)||(s.route==='local-media'&&!s.path)||(s.route==='remotion'&&(!s.folder||!s.entry||!s.composition))||(['blender','mesh-3d'].includes(s.route)&&!s.source)||(s.route==='comfy'&&!s.workflow)||(['character-2d','musetalk'].includes(s.route)&&(!directorCharacter.reference||(!directorVoice&&!s.voiceId&&!s.audio)))))} onClick={async()=>{const output=await api.output('mp4');if(!output)return;await p.onRunJob('director_execute',{plan:directorPlan,output,voice:directorVoice,music:directorMusic,sfx:directorSfx,fullFrame:directorFull,science:directorScience,scienceProvider:directorProvider,encoder:'libx264',creativeModel:directorCreative,character:directorCharacter,soundOptions:{mode:soundMode,reference:soundMode==='video'?soundReference:'',prompt:soundPrompt,maxEffects:soundBudget,musicVolume:soundMusicVolume,sfxVolume:soundSfxVolume,approved:soundApproved}},(r:any)=>{setDirectorResult(r);p.onDirectorResult(r);setDirectorPlan(null);setDirectorApproved(false);setSoundApproved(false);});}}>{tr('تنفيذ الخطة ورندر المشروع','Execute plan & render project')}</button>
           </>}
+          <button disabled={p.busy} onClick={()=>void p.onRunJob('production_runs',{},setProductionRuns)}>{tr('سجل مهام الإنتاج واسترجاع المشاهد المكتملة','Production tasks & recover completed work')}</button>
+          {productionRuns.map(r=><details key={r.runId}><summary>{r.mode} · {r.status} · {new Date(r.updated*1000).toLocaleString()}</summary>
+          {r.tasks.map((t:any)=><small key={t.id} style={{display:'block'}}>{t.id} · {t.status}{t.errorType?' · '+t.errorType:''}</small>)}
+          {r.checkpoint&&<button disabled={p.busy} onClick={()=>{if(confirm(tr('استرجاع آخر مشروع قابل للتحرير؟ لن تتكرر الطلبات المدفوعة.','Recover last editable checkpoint? No paid requests will be replayed.')))void p.onRunJob('production_recover',{runId:r.runId},(value:any)=>{void p.onProductionRecover(value);});}}>{tr('استرجاع المشروع','Recover checkpoint')}</button>}</details>)}
           {directorResult&&<><small>{tr('النتيجة تتطلب المراجعة الفنية','Final artistic review required')}</small>{directorResult.directorLog?.map((x:any,i:number)=><details key={i}><summary>{x.stage} {x.renderer||x.status||''}</summary><pre style={{whiteSpace:'pre-wrap'}}>{JSON.stringify(x,null,2)}</pre></details>)}</>}
         </div>}
         {(p.mode === 'motion' || p.mode === 'ai') && (

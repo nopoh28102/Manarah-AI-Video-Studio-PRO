@@ -11,3 +11,7 @@ Opt-in bounded 2 GiB local processed-clip cache, keyed by actual filter/encoder 
 
 ## Real before/after review
 Conversational edit plans can render two actual candidates using the final compositor, up to 120 seconds/40 clips, and display duration, resolution, loudness, black and static intervals. Optional local vision compares sampled frames when durations match. No automatic application or deletion based on metrics; intentional static/black footage is allowed. The original motion compiler is now a selectable Executive Director route, not only a separate design panel. Real tests exercise the route and actual before/after media without changing sources or preference history.
+
+
+## Persistent production task graph
+Actual Executive Director stages now write atomic local task state: evidence review, ordered scene production, captions, sound and final render. Dependencies prevent running later stages before prerequisites; failures retain error type only. A partial editable timeline is checkpointed after each completed scene and subsequent stages. The AI panel lists recent production runs and lets users recover the last checkpoint through existing media authorization. Recovery never automatically repeats generation or paid API requests. This is a sequential dependency journal with manual recovery, not a parallel autonomous agent scheduler or automatic continuation. Test intentionally fails scene two after rendering scene one and verifies recoverability.

@@ -31,6 +31,7 @@ from director_creative import validate_model, compare, grade_alternative
 from director_camera import detect as detect_camera
 from intelligence_pro import analyze_reference_style
 import sound_director
+from production_journal import Journal
 
 ROUTES=('auto','motion','manim-2d','manim-network','manim-orbit','opus-title','local-media','stock','original-motion','remotion','blender','mesh-3d','comfy','character-2d','musetalk')
 KEYS=('PIXABAY_API_KEY','PEXELS_API_KEY','ELEVENLABS_API_KEY')
@@ -248,10 +249,18 @@ def _add_sound(p,stage,events,bed,progress):
 
 def execute(plan,output,voice='',music=False,sfx=False,full_frame=False,encoder='libx264',science=False,science_provider='local-deterministic',progress=lambda s:None,creative_model='',character=None,sound_options=None):
     keys={k:os.environ.get(k) for k in KEYS}
-    with scoped_keys((),keys):
-        return _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_provider,progress,creative_model,character,keys,sound_options)
+    stage=root()
+    count=sum(1 for s in plan.get('scenes',[]) if isinstance(s,dict) and s.get('selected',True))
+    if count>24:raise ValueError('Too many scenes')
+    journal=Journal(stage,plan.get('mode'),count,science,music or sfx)
+    try:
+        with scoped_keys((),keys):
+            result=_execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_provider,progress,creative_model,character,keys,sound_options,stage,journal)
+        journal.complete();return {**result,'runId':stage.name,'taskGraph':journal.data}
+    except Exception as e:
+        journal.fail(e);raise
 
-def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_provider,progress,creative_model,character,keys,sound_options):
+def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_provider,progress,creative_model,character,keys,sound_options,stage,journal):
     output=new_output(output)
     if creative_model:validate_model(creative_model)
     if plan.get('mode') not in ('idea','raw'): raise ValueError('Invalid director mode')
@@ -267,21 +276,25 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
     if sound_opts['mode']!='local' and (music or sfx):
         if plan.get('therapy',False) and sound_opts['mode']=='video':raise ValueError('Do not upload therapy footage; use local or prompt-only sound design')
         sound_director.preflight(p,sound_opts,music,sfx)
-    stage=root(); decisions=[]; events=[]; cues=[]; notes=[]
+    decisions=[]; events=[]; cues=[]; notes=[]
     def log(stage_name,**data):
         decisions.append({'stage':stage_name,**data})
         (stage/'director.json').write_text(json.dumps({'mode':plan['mode'],'decisions':decisions},ensure_ascii=False,indent=2),encoding='utf-8')
     if science and scenes:
+        journal.begin('evidence');review_required=False
         for i in range(0,len(scenes),6):
             batch=[{'claim':' — '.join([clean(s.get('title'),80),*s.get('items',[])]),'query':clean(s.get('evidenceQuery') or s.get('title'),200)} for s in scenes[i:i+6]]
             try: log('scientific-review',report=review_batch(batch,science_provider,progress))
-            except Exception: log('scientific-review',status='review_failed',reviewRequired=True)
+            except Exception: review_required=True;log('scientific-review',status='review_failed',reviewRequired=True)
+        journal.finish('evidence',review=True)
     if plan['mode']=='idea':
         if not scenes: raise ValueError('Select at least one scene')
         p['clips']=[];p['layers']=[];p.pop('subtitles',None)
     total=timeline_total_duration(p)
     creative_attempts=0
+    if plan['mode']=='raw':journal.checkpoint(p)
     for i,s in enumerate(scenes):
+        task=f'scene:{i+1}';journal.begin(task)
         seconds=float(s['duration'])
         if not math.isfinite(seconds) or not 2<=seconds<=15: raise ValueError('Invalid director scene duration')
         start=total if plan['mode']=='idea' else float(s['start'])
@@ -352,15 +365,22 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
         else:sound,volume='pop_soft',.10
         events.append((start,sound,volume,clean(s.get('sfxPrompt'),500)))
         log('scene',scene=i,requested=requested,renderer=v.get('renderer','motion'),start=start,duration=min(actual,seconds))
+        journal.checkpoint(p,cues if plan['mode']=='idea' else None)
+        journal.finish(task)
+    journal.begin('captions')
     if cues:
         dest=stage/'captions.srt';save_srt(cues,dest);p['subtitles']=str(dest)
+    journal.checkpoint(p);journal.finish('captions')
     if music or sfx:
+        journal.begin('sound')
         if sound_opts['mode']=='local':_add_sound(p,stage,events if sfx else [],music,progress)
         else:
             with scoped_keys(('ELEVENLABS_API_KEY',),keys):
                 report=sound_director.apply(p,stage,sound_opts,music,sfx,events,plan.get('brief',''),progress)
             log('sound-design',**report)
+        journal.checkpoint(p);journal.finish('sound')
     p=migrate_to_v2(p)
+    journal.begin('render')
     # Keep project editable; quality loop may select a post-render audio correction, reported explicitly.
     progress('Director: assemble timeline, render, measure and repair')
     if creative_model:
@@ -382,5 +402,6 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
         r=self_improve_quality_loop(p,output,'youtube',1,encoder,progress)
     log('quality',repair=r.get('repair'),issues=r.get('issuesDetected'),humanApprovalRequired=True)
     (stage/'project.json').write_text(json.dumps(p,ensure_ascii=False,indent=2),encoding='utf-8')
+    journal.checkpoint(p);journal.finish('render')
     return {**r,'project':p,'directorLog':decisions,'reviewRequired':True,'manifest':str(stage/'director.json'),
       'notes':['Scientific and artistic judgment remains human-reviewed. Final audio repair can differ from editable project.']}

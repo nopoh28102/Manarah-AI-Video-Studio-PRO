@@ -24,6 +24,8 @@ class DirectorTests(unittest.TestCase):
             self.assertEqual(r['project']['clips'][0]['engineMetadata']['templateId'],'original-scene-v1')
             self.assertTrue(Path(r['project']['subtitles']).is_file())
             self.assertTrue(Path(r['manifest']).is_file())
+            self.assertEqual(r['taskGraph']['status'],'completed')
+            self.assertTrue(all(t['status'] in ('completed','skipped','review_required') for t in r['taskGraph']['tasks']))
     def test_raw_timed_overlay_keeps_source(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d,patch.dict(os.environ,{'MANARAH_DB':str(Path(d)/'db.sqlite'),'MANARAH_MOTION_RENDERER':'ffmpeg'}):
             src=Path(d)/'src.mp4';srt=Path(d)/'src.srt'

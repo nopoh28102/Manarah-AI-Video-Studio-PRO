@@ -75,6 +75,9 @@ from motion_compiler import starter as original_starter, plan as original_plan, 
 from creative_preview import preview as creative_preview
 
 def execute(op,d):
+    if op in ('production_runs','production_recover'):
+        from production_journal import list_runs,recover
+        return list_runs() if op=='production_runs' else recover(d['runId'])
     if op=='render_cache_status':
         from render_cache import status
         return status(d.get('clear') is True)

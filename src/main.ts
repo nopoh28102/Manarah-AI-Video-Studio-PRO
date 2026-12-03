@@ -94,6 +94,7 @@ const operations = new Set([
   'eleven_voice_library', 'eleven_voice_design', 'eleven_voice_save',
   'render_cache_status',
   'original_motion_starter', 'original_motion_plan', 'original_motion_render',
+  'production_runs', 'production_recover',
   'creative_index', 'creative_index_clear', 'creative_search', 'creative_plan', 'creative_preview', 'creative_apply', 'creative_preferences',
   'director_plan_raw', 'director_plan_idea', 'director_blueprint', 'director_execute', 'director_stock_candidates',
   'commercial_stock_status', 'commercial_stock_search', 'commercial_stock_import', 'manim_status', 'manim_render', 'scientific_review', 'scientific_review_batch',
