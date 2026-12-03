@@ -120,7 +120,7 @@ def plan_raw(project,brief,provider='local-deterministic',density=3,trim=False,t
 
 def plan_idea(brief,preset='landscape',provider='local-deterministic',progress=lambda s:None):
     if preset not in EXTENDED_PRESETS or not 1<=len(str(brief).strip())<=8000: raise ValueError('Enter a valid script or production brief')
-    if provider not in ('local-deterministic','codex','claude','antigravity','collaborative','collaborative-parallel','both'): raise ValueError('Unsupported director provider')
+    if provider not in ('local-deterministic','codex','claude','antigravity','collaborative','collaborative-parallel','collaborative-specialists','both'): raise ValueError('Unsupported director provider')
     if provider=='local-deterministic':
         # Do not invent educational/medical claims: use the user's supplied script verbatim.
         chunks=[' '.join(t.split()) for t in re.split(r'[\n]+',brief) if t.strip()]
@@ -138,7 +138,7 @@ def plan_idea(brief,preset='landscape',provider='local-deterministic',progress=l
           'templateId':sc.get('templateId','educational-explainer'),'duration':round(float(sc.get('seconds',5)),3),'route':sc.get('route','auto'),'sfxPrompt':sc.get('sfxPrompt',''),'selected':True})
     design={} if provider=='local-deterministic' else {'colorGrade':session['blueprint']['colorGrade'],'audioMaster':session['blueprint']['audioMaster']}
     return {'mode':'idea','brief':clean(brief,8000),'project':migrate_to_v2({'preset':preset,'clips':[],'layers':[],**design}),
-      'scenes':scenes,'decisions':decisions,'notes':['Offline uses supplied script; cloud planning requires factual review.'],'reviewRequired':True,'provider':provider}
+      'scenes':scenes,'decisions':decisions,'specialistTasks':session.get('specialistTasks',[]) if provider!='local-deterministic' else [],'notes':['Offline uses supplied script; cloud planning requires factual review.'],'reviewRequired':True,'provider':provider}
 
 def plan_blueprint(blueprint,preset):
     from orchestrator import _validate_blueprint
@@ -179,7 +179,12 @@ def _visual(scene,seconds,preset,stage,progress,keys=None,character=None,audio=N
         scene_data=scene.get('originalScene')
         if scene_data:
             design=validate_scene(scene_data)
-            if design['preset']!=preset or abs(design['duration']-seconds)>.1:raise ValueError('Original motion design must match scene timing and aspect')
+            if design['preset']!=preset:raise ValueError('Original motion design must match project aspect')
+            if abs(design['duration']-seconds)>.1:
+                ratio=seconds/design['duration'];design['duration']=seconds
+                for element in design['elements']:
+                    for k in element['keyframes']:k['t']*=ratio
+                design=validate_scene(design)
         else:design=starter(title,items,preset,seconds)
         return render(design,progress)
     if route=='local-media':
@@ -317,7 +322,7 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
         if not isinstance(selected_character,dict):raise ValueError('Invalid cast selection')
         scene_voice=s.get('voiceId') or (selected_character.get('voiceProfile') if s.get('route') in ('character-2d','musetalk') else '') or voice
         if scene_voice and not re.fullmatch(r'[A-Za-z0-9_-]{1,80}',scene_voice):raise ValueError('Invalid voice ID')
-        if plan['mode']=='idea' and scene_voice and narration:
+        if plan['mode']=='idea' and scene_voice and narration and not (s.get('audio') and s.get('route') in ('character-2d','musetalk')):
             if not re.fullmatch(r'[A-Za-z0-9_-]{1,80}',scene_voice): raise ValueError('Invalid voice ID')
             from providers import eleven_voice
             from advanced import eleven_cli_voice

@@ -244,7 +244,7 @@ def run_12_agent_studio(brief, provider='local-deterministic', model='', project
     """Execute the 12-Role Multi-Agent Production Studio with Shared State & Decision Log."""
     if not 1 <= len(str(brief or '').strip()) <= 8000:
         raise ValueError('Enter production brief (1–8000 characters)')
-    if provider not in ('codex', 'claude', 'antigravity', 'collaborative', 'collaborative-parallel', 'both', 'local-deterministic'):
+    if provider not in ('codex', 'claude', 'antigravity', 'collaborative', 'collaborative-parallel', 'collaborative-specialists', 'both', 'local-deterministic'):
         raise ValueError('Unknown provider')
 
     if local_only and provider!='local-deterministic':raise PermissionError('Cloud collaboration is blocked in local-only mode')
@@ -274,6 +274,14 @@ def run_12_agent_studio(brief, provider='local-deterministic', model='', project
                 'approved': True,
             })
         shared_state['blueprint'] = blueprint
+    elif provider=='collaborative-specialists':
+        from specialist_team import run
+        def save(state):
+            snapshot={**shared_state,'decisions':state['decisions'],'specialistTasks':state['tasks'],'reviewRequired':True}
+            with _db() as conn:
+                conn.execute('INSERT INTO agent_sessions VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET stage=excluded.stage,state=excluded.state,updated=excluded.updated',(session_id,str(brief)[:80],provider,'specialist-planning',json.dumps(snapshot,ensure_ascii=False),time.time()))
+        bp,state=run(brief,AGENT_ROLES_12,ask,tpl_ids,save,progress)
+        shared_state.update(blueprint=_validate_blueprint(bp),decisions=state['decisions'],specialistTasks=state['tasks'],executionMode='specialist-dag',reviewRequired=True)
     else:
         # Execute real structured 12-role pipeline grouped into 3 high-signal AI passes (to respect CLI quotas & latency)
         # while producing distinct, typed, verifiable decisions for all 12 roles!

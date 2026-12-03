@@ -61,3 +61,24 @@ class CollaborationTests(unittest.TestCase):
             self.assertIn('antigravity handoff',prompt)
             return {'commands':[]}
         self.assertEqual(solve('task',ask,parallel=True),{'commands':[]})
+
+    def test_specialist_graph_is_twelve_real_calls(self):
+        from specialist_team import run,DEPENDENCIES,ROUTES
+        from orchestrator import AGENT_ROLES_12
+        import threading
+        seen=[];lock=threading.Lock();snapshots=[]
+        def ask(provider,prompt,model='',**kw):
+            title=prompt.split('You are the ',1)[1].split('.',1)[0]
+            role=next(r[0] for r in AGENT_ROLES_12 if r[1]==title)
+            with lock:
+                self.assertEqual(provider,ROUTES[role])
+                self.assertTrue(all(d in seen for d in DEPENDENCIES[role]))
+                seen.append(role)
+            r={'notes':'Verified task '+role}
+            if role=='quality_director':r['blueprint']={'title':'Test','scenes':[{'title':'First'}]}
+            return r
+        bp,state=run('Test',AGENT_ROLES_12,ask,['educational-explainer'],lambda s:snapshots.append([t['status'] for t in s['tasks']]))
+        self.assertEqual(len(seen),12);self.assertEqual(seen[-1],'quality_director')
+        self.assertEqual(bp['title'],'Test')
+        self.assertTrue(all(t['status']=='completed' for t in state['tasks']))
+        self.assertTrue(any('running' in s for s in snapshots))
