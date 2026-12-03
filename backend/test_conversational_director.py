@@ -36,4 +36,20 @@ class ConversationalDirectorTests(unittest.TestCase):
         self.assertEqual(result['meanLumaDifference'],10)
         self.assertEqual(result['highChangeFraction'],.5)
 
+    def test_brightness_ramp_candidates(self):
+        self.assertEqual(c.fade_candidates([10,20,35,45,45,35,20,10]),2)
+        self.assertEqual(c.fade_candidates([10,90,12,85]),0)
+
+    def test_variant_selection(self):
+        a={'preset':'draft','duration':4,'elements':[]}
+        with patch('creative_quality.validate',side_effect=lambda s:s),patch('creative_quality.check_media') as check,patch('creative_quality.lint',side_effect=[[{'code':'x'}],[]]):
+            result=c.compare_variants('a.mp4','b.mp4',a,a)
+            self.assertEqual(result['choice'],'after')
+            self.assertEqual(check.call_count,2)
+        with self.assertRaises(PermissionError):
+            c.compare_variants('a.mp4','b.mp4',a,a,visual=True)
+        with patch('creative_quality.validate',side_effect=lambda s:s):
+            with self.assertRaises(ValueError):
+                c.compare_variants('a.mp4','b.mp4',a,{**a,'duration':5})
+
 if __name__=='__main__':unittest.main()
