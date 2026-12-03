@@ -168,6 +168,7 @@ def migrate_to_v2(project):
     p.setdefault('clean_audio', True)
     p.setdefault('music_volume', 0.12)
     p.setdefault('proxyEnabled', False)
+    p.setdefault('renderCacheEnabled', False)
     p.setdefault('proxyMap', {})
     p.setdefault('nestedCompositions', {})
     p.setdefault('assetDependencies', [])
@@ -251,8 +252,8 @@ def timeline_total_duration(project):
         dur = effective_clip_duration(c)
         tr = c.get('transitionIn')
         overlap = 0.0
-        if i > 0 and isinstance(tr, dict) and tr.get('type', 'none') != 'none':
-            overlap = min(_finite(tr.get('duration', 0.5), 0.5, 0.0, 3.0), dur * 0.45)
+        if i > 0 and isinstance(tr, dict) and tr.get('type', 'none') in TRANSITION_TYPES and tr.get('type', 'none') != 'none':
+            overlap = min(_finite(tr.get('duration', 0.5), 0.5, 0.05, 3.0), dur * 0.45, total * 0.45)
         total += max(0.05, dur - overlap)
     return round(total, 4)
 
@@ -426,6 +427,9 @@ def render_v2(project, output, encoder='libx264', progress=lambda s: None):
     target_tp = _finite(am.get('truePeak', -1.5), -1.5, -6.0, -0.1)
     target_lra = _finite(am.get('lra', 11.0), 11.0, 1.0, 20.0)
     loudnorm_filter = f'loudnorm=I={target_lufs:.1f}:TP={target_tp:.1f}:LRA={target_lra:.1f}'
+    cache_hits=cache_misses=0
+    use_cache=p.get('renderCacheEnabled') is True
+    from render_cache import fingerprint,copy_cached,store
 
     with tempfile.TemporaryDirectory(prefix='manarah-v2-', dir=out.parent) as folder:
         tmp = Path(folder)
@@ -508,7 +512,8 @@ def render_v2(project, output, encoder='libx264', progress=lambda s: None):
                 vf.append(f'fade=t=out:st={max(0.0, out_dur - fout):.3f}:d={fout:.3f}')
 
             # Audio filter chain
-            args = ['-ss', f'{a:.4f}', '-i', str(src)]
+            # Bound source input before speed/reverse filters: output trim alone leaks out-of-range frames.
+            args = ['-ss', f'{a:.4f}', '-t', f'{b-a:.4f}', '-i', str(src)]
             if not has_audio or clip_vol <= 0.0001:
                 args += ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo']
                 af = ['aresample=48000', f'atrim=0:{out_dur:.4f}', 'apad']
@@ -527,10 +532,11 @@ def render_v2(project, output, encoder='libx264', progress=lambda s: None):
                 if fout > 0.02:
                     af.append(f'afade=t=out:st={max(0.0, out_dur - fout):.3f}:d={fout:.3f}')
                 af.append('aresample=48000:async=1:first_pts=0')
+                if freeze > 0.01:af.append('apad')
                 amap = '0:a:0'
 
             clip_file = tmp / f'clip{i:03}.mp4'
-            ff(args + [
+            clip_args=args + [
                 '-t', f'{out_dur:.4f}',
                 '-map', '0:v:0', '-map', amap,
                 '-vf', ','.join(vf),
@@ -538,7 +544,21 @@ def render_v2(project, output, encoder='libx264', progress=lambda s: None):
                 '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-pix_fmt', 'yuv420p',
                 '-threads', '2', '-c:a', 'aac', '-ar', '48000', '-ac', '2',
                 str(clip_file)
-            ], tmp)
+            ]
+            key=None;deps=[src]
+            for cg in (c.get('colorGrade') or {},p.get('colorGrade') or {}):
+                if cg.get('enabled') and cg.get('lutPath'):deps.append(cg['lutPath'])
+            if use_cache:
+                try:key=fingerprint(deps,clip_args[:-1])
+                except (OSError,ValueError):key=None
+            if key and copy_cached(key,clip_file,out_dur):
+                cache_hits+=1;progress(f'Reusing cached clip {i+1}')
+            else:
+                ff(clip_args,tmp);cache_misses+=int(use_cache)
+                if key:
+                    try:
+                        if fingerprint(deps,clip_args[:-1])==key:store(key,clip_file)
+                    except (OSError,ValueError):pass
             rendered_clips.append(clip_file)
             rendered_durations.append(duration(probe(clip_file)))
 
@@ -569,10 +589,13 @@ def render_v2(project, output, encoder='libx264', progress=lambda s: None):
                 tr = clips[i].get('transitionIn') or {}
                 ttype = tr.get('type', 'none')
                 if ttype not in TRANSITION_TYPES or ttype == 'none':
-                    ttype = 'fade'
-                    tdur = 0.04
-                else:
-                    tdur = min(_finite(tr.get('duration', 0.5), 0.5, 0.05, 3.0), cur_len * 0.45, rendered_durations[i] * 0.45)
+                    # Do not insert a synthetic fade at hard-cut boundaries.
+                    v_out=f'xv{i}';a_out=f'xa{i}'
+                    v_filters.append(f'[{cur_v}][{i}:v:0]concat=n=2:v=1:a=0[{v_out}]')
+                    a_filters.append(f'[{cur_a}][{i}:a:0]concat=n=2:v=0:a=1[{a_out}]')
+                    cur_v,cur_a=v_out,a_out;cur_len+=rendered_durations[i]
+                    continue
+                tdur = min(_finite(tr.get('duration', 0.5), 0.5, 0.05, 3.0), cur_len * 0.45, rendered_durations[i] * 0.45)
                 offset = max(0.0, cur_len - tdur)
                 v_out = f'xv{i}'
                 a_out = f'xa{i}'
@@ -662,6 +685,16 @@ def render_v2(project, output, encoder='libx264', progress=lambda s: None):
                     y1 = int(h * _finite(ky[-1]['value'], 0.05, 0.0, 0.95))
                 ex = f'{x0}+({x1-x0})*(t-{start:.4f})/{length:.4f}' if x1 != x0 else str(x0)
                 ey = f'{y0}+({y1-y0})*(t-{start:.4f})/{length:.4f}' if y1 != y0 else str(y0)
+                # Preserve every linear position keyframe, rather than only endpoints.
+                def linear_curve(points,scale,fallback):
+                    if not points or len(points)>81 or any(k.get('easing','linear')!='linear' for k in points):return fallback
+                    pairs=sorted((_finite(k.get('time'),0,0,length),scale*_finite(k.get('value'),0,0,.95)) for k in points)
+                    if any(b[0]<=a[0] for a,b in zip(pairs,pairs[1:])):return fallback
+                    expr=f'{pairs[-1][1]:.4f}'
+                    for (ta,va),(tb,vb) in reversed(list(zip(pairs,pairs[1:]))):
+                        expr=f'if(lt(t\\,{start+tb:.4f})\\,{va:.4f}+({vb-va:.4f})*clip((t-{start+ta:.4f})/{tb-ta:.4f}\\,0\\,1)\\,{expr})'
+                    return expr
+                ex=linear_curve(kx,w,ex);ey=linear_curve(ky,h,ey)
                 fc.append(f'[{cur_v}][ov{in_idx}]overlay=x={ex}:y={ey}:eval=frame:eof_action=pass:repeatlast=0:enable=between(t\\,{start:.4f}\\,{start+length:.4f})[v{in_idx}]')
                 cur_v = f'v{in_idx}'
                 in_idx += 1
@@ -775,6 +808,7 @@ def render_v2(project, output, encoder='libx264', progress=lambda s: None):
             'encoder': encoder,
             'targetLufs': target_lufs,
             'targetTruePeak': target_tp,
+            'cacheHits':cache_hits,'cacheMisses':cache_misses,
         }
 
 

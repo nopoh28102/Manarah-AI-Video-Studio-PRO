@@ -54,3 +54,12 @@ test('NLE split, ripple delete, slip, roll, snap and timecode', () => {
   assert.ok(Math.abs(tr.x - 0.3) < 0.01);
   assert.equal(tr.opacity, 0.8);
 });
+
+
+test('transition overlap and reverse source time are consistent',()=>{
+ const c=[{start:0,end:4},{start:0,end:3,transitionIn:{type:'fade',duration:.5}},{start:1,end:3,reverse:true}];
+ assert.equal(totalTimelineDuration(c),8.5);
+ assert.equal(locateClip(c,3.75).index,1);
+ assert.equal(locateClip(c,7).sourceTime,2.5);
+ assert.equal(splitClipAt(c,2),null);
+});

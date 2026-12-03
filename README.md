@@ -42,3 +42,5 @@ npm run test:packaged
 - [Release Notes v2.0.0](docs/RELEASE_NOTES_v2.0.0.md)
 - [Security, Performance & Verification Report](docs/SECURITY_AND_PERFORMANCE_REPORT.md)
 - [Audit & Requirements Matrix](docs/AUDIT_AND_MATRIX.md)
+
+- [Studio 3 foundation: conversational editing and temporal index](docs/STUDIO_3_FOUNDATION.md)

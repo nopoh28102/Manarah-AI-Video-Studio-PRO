@@ -92,7 +92,11 @@ const operations = new Set([
   'sfx_catalog', 'sfx_pack_register', 'sfx_pack_list', 'sfx_browse', 'auto_sfx',
   'viral_catalog', 'viral_scene_html', 'viral_reel_assemble',
   'eleven_voice_library', 'eleven_voice_design', 'eleven_voice_save',
-  'director_plan_raw', 'director_plan_idea', 'director_blueprint', 'director_execute', 'director_stock_candidates',
+  'render_cache_status',
+  'original_motion_starter', 'original_motion_plan', 'original_motion_render',
+  'production_runs', 'production_recover',
+  'creative_index', 'creative_index_clear', 'creative_search', 'creative_plan', 'creative_preview', 'creative_apply', 'creative_preferences',
+  'light_track', 'light_matte', 'director_plan_raw', 'director_plan_idea', 'director_blueprint', 'director_execute', 'director_stock_candidates',
   'commercial_stock_status', 'commercial_stock_search', 'commercial_stock_import', 'manim_status', 'manim_render', 'scientific_review', 'scientific_review_batch',
   'visual_plan', 'visual_render', 'visual_stock_search', 'visual_stock_import',
   'opus_status', 'opus_catalog', 'opus_suggest', 'opus_render', 'opus_recipe_render',
@@ -100,7 +104,7 @@ const operations = new Set([
 
 const mediaKeys = [
   'path', 'source', 'output', 'workflow', 'folder', 'executable',
-  'music', 'subtitles', 'reference', 'expression', 'audio', 'distorted', 'lutPath', 'glbPath', 'blinkImage',
+  'music', 'subtitles', 'reference', 'expression', 'audio', 'modelPath', 'distorted', 'lutPath', 'glbPath', 'blinkImage',
 ];
 
 function pathKey(p: string) {
@@ -270,6 +274,13 @@ function worker(op: string, data: any) {
           for (const scene of value.scenes) {
             if (!scene.output || !isManagedMotionPath(scene.output) || !existsSync(scene.output)) throw Error('Invalid managed visual output');
             scene.media = register(scene.output);
+          }
+        }
+        if (op === 'light_matte' && value?.matte && isManagedMotionPath(value.matte) && existsSync(value.matte)) value.matteMedia=register(value.matte);
+        if (op === 'creative_preview' && Array.isArray(value?.candidates)) {
+          for (const c of value.candidates) {
+            if (!c.output || !isManagedMotionPath(c.output) || !existsSync(c.output)) throw Error('Invalid preview output');
+            c.media=register(c.output);
           }
         }
         if (op === 'eleven_voice_design' && Array.isArray(value?.previews)) {
@@ -511,6 +522,7 @@ function setup() {
       image: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'] }],
       overlay: [{ name: 'Visual Media', extensions: ['png', 'jpg', 'jpeg', 'webp', 'mp4', 'mov', 'webm'] }],
       json: [{ name: 'JSON', extensions: ['json'] }],
+      onnx: [{name:'ONNX model',extensions:['onnx']}],
       otio: [{ name: 'OpenTimelineIO', extensions: ['otio'] }],
       lut: [{ name: '3D LUT', extensions: ['cube', '3dl'] }],
       glb: [{ name: '3D Model', extensions: ['glb', 'gltf'] }],

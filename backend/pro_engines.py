@@ -208,7 +208,6 @@ def engine_manager_status():
         except Exception:
             return None
 
-    ollama_tags = _service_up(11434, '/api/tags') if resolve_path('ollama', ['ollama'], ['Programs/Ollama/ollama.exe']) else None
     comfy_stats = _service_up(8188, '/system_stats')
     mesh_health = _service_up(8081, '/health')
     stt = speech_status()
@@ -241,7 +240,6 @@ def engine_manager_status():
     codex_path = resolve_path('codex', ['codex'], ['Programs/OpenAI/Codex/bin/codex.exe', 'codex.cmd'])
     claude_path = resolve_path('claude', ['claude'], ['claude.exe', 'claude.cmd'])
     agy_path = resolve_path('agy', ['agy'], ['agy/bin/agy.exe', 'agy.exe'])
-    ollama_path = resolve_path('ollama', ['ollama'], ['Programs/Ollama/ollama.exe'])
     hf_path = resolve_path('hyperframes', ['hyperframes'], ['hyperframes.cmd', 'hyperframes.exe'])
 
     eleven_path = resolve_path('elevenlabs', ['elevenlabs'], ['elevenlabs.cmd', 'elevenlabs.exe'])
@@ -268,7 +266,6 @@ def engine_manager_status():
         item('codex', 'OpenAI Codex CLI', 'AI & Motion Engines', codex_path, 'ready' if codex_authed else ('installed' if codex_path else 'missing'), 30, 'Apache-2.0', 'tools', 'Authenticated official session ready.' if codex_authed else 'Installed; run codex login to authenticate.'),
         item('claude', 'Anthropic Claude Code', 'AI & Motion Engines', claude_path, 'ready' if claude_authed else ('installed' if claude_path else 'missing'), 35, 'Commercial CLI', 'tools', 'Authenticated official session ready.' if claude_authed else 'Installed; run claude to authenticate.'),
         item('agy', 'Google Antigravity CLI', 'AI & Motion Engines', agy_path, 'installed' if agy_path else 'missing', 0, 'Google terms', 'CLI detected; sign in if needed, then Test Connection to verify the current account.' if agy_path else 'Install official Antigravity CLI (agy), then sign in with Google.'),
-        item('ollama', 'Ollama Local LLM/VLM (Excluded / Optional)', 'AI & Motion Engines', ollama_path, 'ready' if (ollama_tags and ollama_tags.get('models')) else ('excluded' if not ollama_path else 'model_required'), 750, 'MIT', 'optional', 'Optional local LLM (excluded by user preference for low-RAM devices).'),
         item('hyperframes', 'HyperFrames Motion Engine', 'AI & Motion Engines', hf_path, 'ready' if hf_path else 'installed', 120, 'Apache-2.0', 'tools', 'HyperFrames CLI + Built-in Chromium GSAP Offscreen Renderer ready.'),
         item('opus-motion', 'Opus Motion Library (617 Motions)', 'AI & Motion Engines', opus.get('path', ''), 'ready' if opus.get('ready') else ('installed' if opus.get('installed') else 'missing'), 380, 'MIT', 'custom_path', f"{opus['counts']['motions']} motions · {opus['counts']['styles']} styles · {opus['counts']['transitions']} transitions · {opus['counts']['recipes']} recipes." if opus.get('ready') else '616+ Remotion/React motions + 97 transitions + 148 styles + MCP.'),
         item('remotion', 'Remotion Managed Workspace', 'AI & Motion Engines', str(remotion_dir) if remotion_ok else '', 'ready' if remotion_ok else 'missing', 260, 'Remotion Company License', 'tools', 'Free for individuals/<=3 employees; commercial license required for larger teams.'),
@@ -560,7 +557,7 @@ def character_pro_list():
     return [json.loads(r[0]) for r in rows]
 
 
-def animate_character_pro(reference, expression, audio, output, preset='landscape', threshold=0.035, bg_color='#122031', subtitle_text='', progress=lambda s: None):
+def animate_character_pro(reference, expression, audio, output, preset='landscape', threshold=0.035, bg_color='#122031', subtitle_text='', progress=lambda s: None, shot='medium'):
     """Layered 2D character animation with amplitude mouth switching + gentle breathing motion + optional Arabic label."""
     closed, info = validate_image(reference)
     opened, other = validate_image(expression)
@@ -583,8 +580,10 @@ def animate_character_pro(reference, expression, audio, output, preset='landscap
         ff(['-i', str(sound), '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', str(pcm)])
         intervals = mouth_intervals(pcm, float(threshold))
         expr = '+'.join(f'between(t\\,{a:.4f}\\,{b:.4f})' for a, b in intervals) or '0'
-        cw = max(2, int(w * 0.62) // 2 * 2)
-        ch = max(2, int(h * 0.78) // 2 * 2)
+        if shot not in ('wide','medium','close'):raise ValueError('Unsupported virtual shot size')
+        scale={'wide':(.44,.58),'medium':(.62,.78),'close':(.83,.96)}[shot]
+        cw = max(2, int(w * scale[0]) // 2 * 2)
+        ch = max(2, int(h * scale[1]) // 2 * 2)
         fit = f'scale={cw}:{ch}:force_original_aspect_ratio=decrease:force_divisible_by=2,format=rgba,fps=30'
         # Smooth subtle vertical breathing motion (6px sine wave)
         bob_y = f'(H-h)/2+round(6*sin(t*2.4))'

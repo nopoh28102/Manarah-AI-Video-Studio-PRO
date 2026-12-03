@@ -9,5 +9,5 @@ class RegistryTest(unittest.TestCase):
             raise OSError('offline')
         with patch('engine_registry.extended_inventory',return_value={'ffmpeg':'x','ffprobe':'y','codex':'z'}),patch('engine_registry.speech_status',return_value={'ready':False}):
             r=readiness(mock)
-        self.assertTrue(r['routes']['local_edit']);self.assertTrue(r['routes']['local_text_agent']);self.assertFalse(r['routes']['mesh_generation']);self.assertEqual(r['cli']['codex']['authentication'],'not tested')
+        self.assertTrue(r['routes']['local_edit']);self.assertFalse(r['routes']['local_text_agent']);self.assertFalse(r['routes']['mesh_generation']);self.assertEqual(r['cli']['codex']['authentication'],'not tested')
 if __name__=='__main__':unittest.main()

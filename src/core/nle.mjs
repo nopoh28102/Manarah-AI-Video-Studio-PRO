@@ -52,37 +52,49 @@ export function effectiveClipDuration(clip) {
   return raw / speed + freeze;
 }
 
+export function timelineSpans(clips) {
+  let end=0;
+  return (clips||[]).map((c,i)=>{
+    const duration=effectiveClipDuration(c);
+    const types=['fade','dissolve','fadeblack','wipeleft','wiperight','slideleft','slideright','smoothleft','smoothright','circleopen'];
+    const d=Number(c.transitionIn?.duration ?? .5);
+    const overlap=i>0&&types.includes(c.transitionIn?.type)?Math.min(Math.max(.05,Math.min(3,Number.isFinite(d)?d:.5)),duration*.45,end*.45):0;
+    const start=end-overlap;
+    end=start+duration;
+    return {start,end,overlap};
+  });
+}
 export function totalTimelineDuration(clips) {
-  return (clips || []).reduce((acc, c) => acc + effectiveClipDuration(c), 0);
+  return timelineSpans(clips).at(-1)?.end || 0;
 }
 
 export function locateClip(clips, time) {
   if (!clips?.length) return null;
   const total = totalTimelineDuration(clips);
   const t = Math.min(Math.max(0, time), Math.max(0, total - 0.001));
-  let pos = 0;
+  const spans=timelineSpans(clips);
   for (let i = 0; i < clips.length; i++) {
-    const c = clips[i];
-    const dur = effectiveClipDuration(c);
-    if (t < pos + dur || i === clips.length - 1) {
+    const c=clips[i],pos=spans[i].start;
+    // Select the incoming source in the overlap; exact blended playback is rendered separately.
+    if (t < (spans[i+1]?.start ?? spans[i].end) || i === clips.length - 1) {
       const speed = Math.max(0.25, Math.min(4, Number(c.speed) || 1));
       const local = Math.max(0, t - pos);
-      const sourceTime = Math.min(c.end, c.start + local * speed);
+      const sourceTime = c.reverse ? Math.max(c.start,c.end-local*speed) : Math.min(c.end, c.start + local * speed);
       return { index: i, sourceTime, offset: pos, localTime: local };
     }
-    pos += dur;
   }
   return null;
 }
 
 export function clipOffsetAt(clips, index) {
-  return (clips || []).slice(0, index).reduce((acc, c) => acc + effectiveClipDuration(c), 0);
+  return timelineSpans(clips)[index]?.start ?? totalTimelineDuration(clips);
 }
 
 export function splitClipAt(clips, time) {
   const found = locateClip(clips, time);
   if (!found) return null;
   const c = clips[found.index];
+  if(c.reverse||c.freezeFrame||c.cameraTrack||c.keyframes?.length||c.engineMetadata||clips.some(x=>x.transitionIn?.type&&x.transitionIn.type!=='none'))return null;
   const t = found.sourceTime;
   if (t - c.start < 0.15 || c.end - t < 0.15) return null;
   const left = { ...c, end: Number(t.toFixed(3)) };
@@ -94,7 +106,7 @@ export function splitClipAt(clips, time) {
 }
 
 export function rippleDeleteClip(clips, layers, index) {
-  if (index < 0 || index >= clips.length) return { clips, layers };
+  if (index < 0 || index >= clips.length || clips.some(x=>x.transitionIn?.type&&x.transitionIn.type!=='none')) return { clips, layers };
   const removedOffset = clipOffsetAt(clips, index);
   const removedDur = effectiveClipDuration(clips[index]);
   const nextClips = clips.filter((_, i) => i !== index);

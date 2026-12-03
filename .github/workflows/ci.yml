@@ -79,3 +79,19 @@ jobs:
       - run: python -m unittest discover -s backend -p test_executive_director.py -v
         env:
           MANARAH_TEST_MANIM: '1'
+
+  lightweight-neural:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: python -m pip install "onnxruntime>=1.18,<2" "numpy>=1.26,<3" "pillow>=10,<13"
+      - name: Download upstream small U2NETP model for CI only
+        run: curl --fail --location --retry 2 --max-time 90 --output "$RUNNER_TEMP/u2netp.onnx" https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx
+      - name: Test real CPU neural inference and mask composition
+        run: python -m unittest discover -s backend -p test_light_matte.py -v
+        env:
+          MANARAH_U2NETP_TEST_MODEL: ${{ runner.temp }}/u2netp.onnx
