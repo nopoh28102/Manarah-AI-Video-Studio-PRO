@@ -65,6 +65,7 @@ def locked(p,obj):
     return bool(obj.get('locked') or any(t.get('id')==obj.get('trackId') and t.get('locked') for t in p['tracks']))
 
 def index_video(project,vision='',therapy=True,progress=lambda s:None):
+    if vision and therapy:raise PermissionError('Cloud frames blocked for therapy-safe projects')
     p=migrate_to_v2(project)
     total=timeline_total_duration(p)
     if not 0<total<=1200 or len(p['clips'])>60:raise ValueError('Index at most 20 minutes and 60 clips per section')

@@ -60,6 +60,7 @@ def simple(project):
 
 def plan_raw(project,brief,provider='local-deterministic',density=3,trim=False,transcribe=False,therapy=True,vision='',progress=lambda s:None,camera_python='',reference=''):
     p=migrate_to_v2(project)
+    if vision and therapy:raise PermissionError('Cloud image analysis is disabled for therapy-safe projects')
     if len(p['clips'])>200 or timeline_total_duration(p)>900: raise ValueError('Work in sections of at most 15 minutes')
     if provider not in ('local-deterministic','codex','claude','antigravity','collaborative'): raise ValueError('Unsupported director provider')
     # Legacy analyzer accepts standard presets; preserve final output format.
@@ -264,6 +265,7 @@ def execute(plan,output,voice='',music=False,sfx=False,full_frame=False,encoder=
 def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_provider,progress,creative_model,character,keys,sound_options,stage,journal):
     output=new_output(output)
     if creative_model:validate_model(creative_model)
+    if creative_model and plan.get('therapy',False):raise PermissionError('Cloud image review is disabled for therapy-safe projects')
     if plan.get('mode') not in ('idea','raw'): raise ValueError('Invalid director mode')
     scenes=[s for s in plan.get('scenes',[]) if s.get('selected',True)]
     if len(scenes)>24: raise ValueError('Too many scenes')

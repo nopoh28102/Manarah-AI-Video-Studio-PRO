@@ -46,6 +46,7 @@ def technical(path):
 def preview(project,plan,model='',progress=lambda s:None):
     if plan.get('base')!=digest(project):raise ValueError('Timeline changed; re-plan')
     if model:validate_model(model)
+    if model and plan.get('therapy',True):raise PermissionError('Cloud image review blocked for therapy-safe projects')
     candidate=simulate(project,plan['commands'],plan.get('therapy',True))
     before=migrate_to_v2(project)
     if max(timeline_total_duration(before),timeline_total_duration(candidate))>120:raise ValueError('Compare sections of at most two minutes')
