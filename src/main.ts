@@ -785,21 +785,29 @@ app.whenReady().then(async () => {
         if (!studioLayout) throw Error('Chat-first workspace smoke failed');
         if (process.argv.includes('--media-smoke-test')) {
           await mediaSmoke(w);
-          const chatFlow = await w.webContents.executeJavaScript(`(async()=>{
-            const wait=async(fn)=>{for(let i=0;i<160;i++){const v=fn();if(v)return v;await new Promise(r=>setTimeout(r,100));}throw Error('Creative UI timeout');};
-            document.querySelector('[data-workspace="ai"]')?.click();
-            const input=await wait(()=>document.querySelector('[aria-label="Creative request"]'));
-            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,'Hello from Manarah. A short original scene.');
-            input.dispatchEvent(new Event('input',{bubbles:true}));
-            const submit=await wait(()=>{const b=document.querySelector('[aria-label="Submit creative request"]');return b&&!b.disabled&&b;});
-            submit.click();
-            await wait(()=>document.querySelector('[aria-label="Creative storyboard"]'));
-            const preflight=await wait(()=>{const b=document.querySelector('[aria-label="Creative preflight"]');return b&&!b.disabled&&b;});
-            preflight.click();
-            await wait(()=>document.querySelector('[data-creative-ready="true"]'));
-            return true;
-          })()`);
-          if(!chatFlow)throw Error('Packaged conversational workflow failed');
+          // React portals and auto-discovery jobs settle asynchronously after mode switches.
+          // Drive the real Chromium input, not a synthetic input on a possibly stale textarea.
+          const waitFor = async (stage: string, predicate: string, timeout = 22000) => {
+            const until = Date.now() + timeout;
+            while (Date.now() < until) {
+              const state: any = await w.webContents.executeJavaScript(`(()=>{const panel=document.querySelector('[aria-label="Conversational creative studio"]');const modal=document.querySelector('.pro-modal');return {ok:!!(${predicate}),mode:panel?.getAttribute('data-creative-mode'),task:panel?.getAttribute('data-creative-task'),busy:panel?.getAttribute('data-creative-busy'),modal:modal?.textContent?.slice(0,800),chat:panel?.querySelector('[role="log"]')?.textContent?.slice(-800),check:panel?.querySelector('[data-creative-ready]')?.getAttribute('data-creative-ready')};})()`);
+              if(state.modal) throw Error('Creative UI '+stage+': '+state.modal);
+              if(state.ok){console.log('CREATIVE UI PASS: '+stage);return;}
+              await new Promise(r=>setTimeout(r,100));
+            }
+            const details = await w.webContents.executeJavaScript(`(()=>{const panel=document.querySelector('[aria-label="Conversational creative studio"]');return {mode:panel?.getAttribute('data-creative-mode'),task:panel?.getAttribute('data-creative-task'),busy:panel?.getAttribute('data-creative-busy'),chat:panel?.querySelector('[role="log"]')?.textContent?.slice(-800),check:panel?.querySelector('[data-creative-ready]')?.parentElement?.textContent?.slice(0,800),input:panel?.querySelector('textarea')?.value};})()`);
+            throw Error('Creative UI timeout at '+stage+': '+JSON.stringify(details));
+          };
+          await w.webContents.executeJavaScript(`document.querySelector('[data-workspace="ai"]')?.click()`);
+          await waitFor('AI idea workspace ready', `panel?.getAttribute('data-creative-mode')==='ai'&&panel?.getAttribute('data-creative-task')==='idea'&&panel?.getAttribute('data-creative-busy')==='false'&&panel?.querySelector('textarea:not([disabled])')`);
+          await w.webContents.executeJavaScript(`document.querySelector('[aria-label="Creative request"]').focus()`);
+          w.webContents.focus();
+          await w.webContents.insertText('Hello from Manarah. A short original scene.');
+          await waitFor('prompt accepted',`panel?.querySelector('[aria-label="Submit creative request"]:not([disabled])')&&panel?.querySelector('textarea')?.value.includes('Hello from Manarah')`);
+          await w.webContents.executeJavaScript(`document.querySelector('[aria-label="Submit creative request"]').click()`);
+          await waitFor('storyboard returned',`panel?.querySelector('[aria-label="Creative storyboard"]')&&panel?.querySelector('[aria-label="Creative preflight"]:not([disabled])')`,30000);
+          await w.webContents.executeJavaScript(`document.querySelector('[aria-label="Creative preflight"]').click()`);
+          await waitFor('preflight ready',`panel?.querySelector('[data-creative-ready="true"]')`,30000);
           console.log('PACKAGED CONVERSATIONAL PLAN AND PREFLIGHT PASSED');
         }
         app.exit(0);
@@ -808,7 +816,7 @@ app.whenReady().then(async () => {
         app.exit(1);
       }
     });
-    setTimeout(() => app.exit(2), 90000).unref();
+    setTimeout(() => { console.error('Smoke test exceeded overall timeout'); app.exit(2); }, process.argv.includes('--media-smoke-test') ? 140000 : 90000).unref();
   }
   app.on('activate', () => {
     if (!win) create();

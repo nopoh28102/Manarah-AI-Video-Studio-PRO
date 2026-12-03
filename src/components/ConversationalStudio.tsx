@@ -151,7 +151,7 @@ export default function ConversationalStudio(p:Props){
    p.onDirectorResult(r);clear();say(tr('اكتمل الرندر وأُضيف المشروع القابل للتحرير. راجع النتيجة في المعاينة.','Render complete; editable project loaded. Review the result in the monitor.'));
  }
  async function execute(){if(!valid||!check?.ready||artifact?.type!=='production')return;await serial(()=>renderPlan(artifact.plan));}
- return <section className="card-section" aria-label="Conversational creative studio">
+ return <section className="card-section" aria-label="Conversational creative studio" data-creative-mode={p.mode} data-creative-task={task} data-creative-busy={String(busy)}>
   <div className="sec-title">{tr('المخرج الإبداعي — بالمحادثة','Conversational Creative Director')}</div>
   <small>{tr('صف ما تريد، أرفق مرجعاً، ثم راجع النتيجة. المحركات تعمل خلف الكواليس.','Describe your goal, attach a reference, then review. Engines run behind the scenes.')}</small>
   <div role="log" aria-live="polite" style={{maxHeight:300,overflowY:'auto'}}>
