@@ -30,6 +30,9 @@ def prepare(plan,options=None,progress=lambda s:None,designer=design):
             seconds=scene['duration']
             if isinstance(seconds,bool) or not isinstance(seconds,(int,float)) or not 2<=seconds<=15:raise ValueError('Invalid scene duration')
             brief=title+' — '+'; '.join(items)
+            if scene.get('artStyle'):
+                from art_direction import style_for
+                brief+='; visual palette: '+json.dumps(style_for(scene['artStyle']))+'; consistent art direction across scenes.'
             key=digest([1,provider,preset,float(seconds),brief])
             tasks.append((scene,brief,key))
     folder=motion_workspace_root()/'creative-design-cache';folder.mkdir(parents=True,exist_ok=True)
@@ -51,6 +54,9 @@ def prepare(plan,options=None,progress=lambda s:None,designer=design):
             report['calls']+=1
             progress(f"Scene design execution: {report['calls']}/{limit} ({provider})")
             found=validate(designer(brief,preset,scene['duration'],provider))
+            if scene.get('artStyle'):
+                from art_direction import recolor
+                found=recolor(found,scene['artStyle'])
             if found['preset']!=preset or abs(found['duration']-scene['duration'])>.001:raise ValueError('Design dimensions/timing mismatch')
             atomic(folder/(key+'.json'),found)
         else:report['reused']+=1

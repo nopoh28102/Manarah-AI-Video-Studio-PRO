@@ -112,9 +112,11 @@ def plan_raw(project,brief,provider='local-deterministic',density=3,trim=False,t
     elif transcribe:
         notes.append('Complex timeline requires already aligned SRT.')
     else: notes.append('No transcript: no semantic claims inferred from scene timing alone.')
-    scenes=plan_cues(cues,total,density,provider,context=clean(brief,1500))['scenes'] if cues and total>=2 else []
+    from story_intelligence import build_evidence
+    evidence=build_evidence(p,report)
+    scenes=plan_cues(cues,total,density,provider,context=clean(brief,1500),evidence=evidence)['scenes'] if cues and total>=2 else []
     for s in scenes:
-        s.update(route='auto',selected=True)
+        s.update(route=s.get('route','auto'),selected=True)
     return {'mode':'raw','brief':clean(brief,8000),'project':p,'scenes':scenes,'analysis':report,
         'notes':notes,'reviewRequired':True,'total':total,'provider':provider,'therapy':therapy}
 
@@ -185,6 +187,9 @@ def _visual(scene,seconds,preset,stage,progress,keys=None,character=None,audio=N
                 for element in design['elements']:
                     for k in element['keyframes']:k['t']*=ratio
                 design=validate_scene(design)
+        elif scene.get('artStyle'):
+            from art_direction import styled_scene
+            design=styled_scene(title,items,preset,seconds,scene['artStyle'],tpl)
         else:design=starter(title,items,preset,seconds)
         return render(design,progress)
     if route=='local-media':
@@ -434,5 +439,5 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
     log('quality',repair=r.get('repair'),issues=r.get('issuesDetected'),humanApprovalRequired=True)
     (stage/'project.json').write_text(json.dumps(p,ensure_ascii=False,indent=2),encoding='utf-8')
     journal.checkpoint(p);journal.finish('render')
-    return {**r,'project':p,'directorLog':decisions,'designExecution':execution_report,'reviewRequired':True,'manifest':str(stage/'director.json'),
+    return {**r,'project':p,'directorLog':decisions,'artDirection':plan.get('artDirection'),'designExecution':execution_report,'reviewRequired':True,'manifest':str(stage/'director.json'),
       'notes':['Scientific and artistic judgment remains human-reviewed. Final audio repair can differ from editable project.']}

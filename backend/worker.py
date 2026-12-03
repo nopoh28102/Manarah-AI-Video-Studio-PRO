@@ -75,6 +75,9 @@ from motion_compiler import starter as original_starter, plan as original_plan, 
 from creative_preview import preview as creative_preview
 
 def execute(op,d):
+    if op=='director_art_direction':
+        from art_direction import apply_plan
+        return apply_plan(d['plan'],d['style'])
     if op=='ai_connection_doctor':
         from creative_execution import connection_doctor
         return connection_doctor(d['provider'],d.get('approved',False))
