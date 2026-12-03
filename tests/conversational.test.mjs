@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {inferFormat,needsTopic,composeBrief,replacePlannedScene,preferenceStore} from '../src/core/conversational.mjs';
+import {inferFormat,needsTopic,composeBrief,replacePlannedScene,preferenceStore,inferSound,brandPalette,applyMotionPalette} from '../src/core/conversational.mjs';
 test('Arabic and English social video formats',()=>{
  assert.equal(inferFormat('اعمل ريلز عن اللغة'),'portrait');
  assert.equal(inferFormat('make a square ad'),'square');
@@ -32,4 +32,16 @@ test('opt-in memory saves only non-sensitive settings',()=>{
  assert.deepEqual(preferenceStore(s,'prefs'),{preset:'portrait',music:true,sfx:false});
  assert.equal(m.get('prefs').includes('private'),false);assert.equal(m.get('prefs').includes('secret'),false);
  preferenceStore(s,'prefs',null);assert.equal(preferenceStore(s,'prefs'),null);
+});
+
+test('prompt sound intent and brand color safety',()=>{
+ assert.deepEqual(inferSound('ريلز بموسيقى وبدون مؤثرات صوتية'),{music:true,sfx:false});
+ assert.deepEqual(inferSound('no music with sound effects'),{music:false,sfx:true});
+ assert.deepEqual(inferSound('create a reel'),{music:null,sfx:null});
+ const palette={bgColor:'#123456',primaryColor:'#AABBCC',accentColor:'#FFFFFF',textColor:'#EFEFEF'};
+ assert.equal(brandPalette({...palette,bgColor:'url(x)'}),null);
+ const old={background:'#000000',elements:[{kind:'text',color:'#333333',text:'a'}]};
+ const updated=applyMotionPalette(old,palette);
+ assert.equal(updated.background,palette.bgColor);assert.equal(updated.elements[0].color,palette.textColor);
+ assert.equal(old.elements[0].color,'#333333');
 });
