@@ -3,9 +3,10 @@ from unittest.mock import patch
 import conversational_director as c
 
 class ConversationalDirectorTests(unittest.TestCase):
+    @patch.object(c,'motion_metrics',return_value={'samples':4})
     @patch.object(c,'analyze_reference_style',return_value={'duration':10})
     @patch.object(c,'observe',return_value=[{'time':1.2,'description':'bold title'}])
-    def test_reference_consent_and_sampling(self,observe,analyze):
+    def test_reference_consent_and_sampling(self,observe,analyze,motion):
         with self.assertRaises(PermissionError):c.reference('public.mp4',True)
         analyze.assert_not_called()
         local=c.reference('public.mp4')
@@ -25,5 +26,14 @@ class ConversationalDirectorTests(unittest.TestCase):
         self.assertEqual(invoke.call_args.kwargs['retries'],0)
         invoke.return_value={'question':'x'*351}
         with self.assertRaises(ValueError):c.clarify('Make a reel','codex','idea',True)
+
+    @patch.object(c,'tool',return_value='ffmpeg')
+    @patch.object(c,'run',return_value=('', 'lavfi.signalstats.YDIF=0\nlavfi.signalstats.YDIF=5\nlavfi.signalstats.YDIF=15'))
+    def test_temporal_evidence(self,run,tool):
+        result=c.motion_metrics('reference.mp4',20)
+        self.assertEqual(result['windows'],4)
+        self.assertEqual(result['samples'],8)
+        self.assertEqual(result['meanLumaDifference'],10)
+        self.assertEqual(result['highChangeFraction'],.5)
 
 if __name__=='__main__':unittest.main()
