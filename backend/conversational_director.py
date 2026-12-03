@@ -5,24 +5,39 @@ from intelligence_pro import analyze_reference_style
 from cloud_vision import observe
 from orchestrator import invoke_provider
 
+def fade_candidates(luma):
+    """Count non-overlapping monotonic brightness ramps; not definitive fade labels."""
+    count=0;i=0
+    while i+3<len(luma):
+        seq=luma[i:i+4]
+        delta=[b-a for a,b in zip(seq,seq[1:])]
+        if abs(seq[-1]-seq[0])>=25 and (all(2<=d<=30 for d in delta) or all(-30<=d<=-2 for d in delta)):
+            count+=1;i+=4
+        else:i+=1
+    return count
+
 def motion_metrics(path, duration):
     """Bounded inter-frame luma change, not optical flow or transition classification."""
     if not math.isfinite(duration) or duration<=0:raise ValueError('Invalid reference duration')
     span=min(4.0,duration)
     starts=sorted({round(max(0,(duration-span)*f),3) for f in (0,.33,.66,1)})
-    values=[]
+    values=[];gradual=0;abrupt=0
     for start in starts:
         _,log=run([tool('ffmpeg'),'-hide_banner','-nostdin','-ss',str(start),'-i',str(path),
             '-t',str(span),'-an','-vf','fps=4,scale=160:-2,signalstats,metadata=mode=print',
             '-f','null','-'],timeout=45)
         samples=[float(v) for v in re.findall(r'lavfi\.signalstats\.YDIF=([0-9.]+)',log)]
         values.extend(v for v in samples[1:] if math.isfinite(v))
+        luma=[float(v) for v in re.findall(r'lavfi\.signalstats\.YAVG=([0-9.]+)',log)]
+        gradual+=fade_candidates(luma)
+        abrupt+=sum(v>=35 for v in samples[1:])
     if not values:return {'samples':0,'note':'Insufficient temporal evidence'}
     avg=statistics.mean(values)
     return {'samples':len(values),'windows':len(starts),'meanLumaDifference':round(avg,2),
             'highChangeFraction':round(sum(v>=12 for v in values)/len(values),3),
+            'abruptChangeSamples':abrupt,'gradualBrightnessCandidates':gradual,
             'changeLevel':'high' if avg>=12 else 'moderate' if avg>=4 else 'low',
-            'note':'Frame change includes cuts, lighting and object motion; does not identify camera movement or transition type.'}
+            'note':'Abrupt changes and monotonic brightness ramps are sampled candidates only; lighting and motion may mimic edits. No definitive transition or camera-motion classification.'}
 
 def reference(path,visual=False,approved=False):
     if visual and approved is not True:
