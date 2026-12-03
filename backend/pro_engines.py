@@ -275,7 +275,7 @@ def engine_manager_status():
 
         # 3. Audio Models
         item('sfx-library', 'Manarah + 99Sounds SFX & Loops', 'Audio Models', sound_packs[0]['folder'] if sound_packs else str(Path(__file__).resolve().parent.parent / 'assets' / 'sfx'), 'ready', 4, 'Royalty-Free / Bundled', 'sfx_pack', f'{bundled_sfx} built-in studio SFX/loops + {ext_wavs} indexed external WAVs across {len(sound_packs)} pack(s).'),
-        item('elevenlabs', 'ElevenLabs Official CLI', 'Audio Models', eleven_path, 'ready' if eleven_authed else ('login_required' if eleven_path else 'missing'), 20, 'MIT / Paid API', 'eleven_login', 'Authenticated & ready for narration.' if eleven_authed else 'CLI installed — click Sign In (OAuth) to authenticate.'),
+        item('elevenlabs', 'ElevenLabs Official CLI', 'Audio Models', eleven_path, 'ready' if eleven_authed else ('login_required' if eleven_path else 'missing'), 20, 'MIT / Paid API', 'eleven_login', 'Authenticated; narration, music and sound effects depend on your plan and CLI version.' if eleven_authed else 'CLI installed — click Sign In (OAuth) to authenticate.'),
         item('faster-whisper', 'Faster-Whisper (Arabic ASR)', 'Audio Models', stt.get('python', ''), 'ready' if stt.get('ready') else 'missing', 480, 'MIT', 'speech_install', 'Isolated local venv; model downloads on first transcription.'),
         item('deepfilter', 'DeepFilterNet', 'Audio Models', df_path, 'ready' if df_path else 'missing', 90, 'MIT/Apache-2.0', 'custom_path', 'Neural speech denoising executable.'),
         item('demucs', 'Demucs Voice Isolation', 'Audio Models', demucs_path, 'ready' if demucs_path else 'missing', 420, 'MIT', 'custom_path', 'Separates vocals from music/background.'),
