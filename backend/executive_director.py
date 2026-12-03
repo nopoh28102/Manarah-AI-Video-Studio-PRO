@@ -32,7 +32,7 @@ from director_camera import detect as detect_camera
 from intelligence_pro import analyze_reference_style
 import sound_director
 
-ROUTES=('auto','motion','manim-2d','manim-network','manim-orbit','opus-title','local-media','stock','remotion','blender','mesh-3d','comfy','character-2d','musetalk')
+ROUTES=('auto','motion','manim-2d','manim-network','manim-orbit','opus-title','local-media','stock','original-motion','remotion','blender','mesh-3d','comfy','character-2d','musetalk')
 KEYS=('PIXABAY_API_KEY','PEXELS_API_KEY','ELEVENLABS_API_KEY')
 @contextmanager
 def scoped_keys(keys,values):
@@ -170,6 +170,15 @@ def _visual(scene,seconds,preset,stage,progress,keys=None,character=None,audio=N
             {'title':title,'subtitle':'','badge':'','items':items},seconds,preset)
         out=Path(hf['folder'])/'visual.mp4'
         return hyperframes_render_project(hf['folder'],out,progress)
+    if route=='original-motion':
+        from motion_compiler import starter,render,validate as validate_scene
+        if seconds>20:raise ValueError('Original motion scenes support up to 20 seconds; split long narration')
+        scene_data=scene.get('originalScene')
+        if scene_data:
+            design=validate_scene(scene_data)
+            if design['preset']!=preset or abs(design['duration']-seconds)>.1:raise ValueError('Original motion design must match scene timing and aspect')
+        else:design=starter(title,items,preset,seconds)
+        return render(design,progress)
     if route=='local-media':
         src=Path(scene['path']).resolve(strict=True)
         info=probe(src)

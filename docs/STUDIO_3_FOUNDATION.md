@@ -7,3 +7,7 @@ Versioned declarative scene objects support independent text, rectangles, circle
 
 ## NLE performance and timing
 Opt-in bounded 2 GiB local processed-clip cache, keyed by actual filter/encoder arguments, source/LUT metadata and FFmpeg identity. Reuse for title/overlay-only edits; invalidation when clip/color/source changes; user-controlled clearing. Final compositing still rerenders. Input trims are applied before reverse/speed filtering, and freeze tails pad audio. Hard cuts no longer insert synthetic fades when mixed with transitions; front-end duration/seek offsets account for overlap. Exact live blended transitions remain a render-preview limitation. Split/ripple-delete on complex transition timelines are conservatively blocked pending full retiming support. Actual cache and mixed transition render tests added.
+
+
+## Real before/after review
+Conversational edit plans can render two actual candidates using the final compositor, up to 120 seconds/40 clips, and display duration, resolution, loudness, black and static intervals. Optional local vision compares sampled frames when durations match. No automatic application or deletion based on metrics; intentional static/black footage is allowed. The original motion compiler is now a selectable Executive Director route, not only a separate design panel. Real tests exercise the route and actual before/after media without changing sources or preference history.

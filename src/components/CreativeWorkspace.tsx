@@ -9,10 +9,11 @@ export default function CreativeWorkspace(p:Props){
  const [vision,setVision]=useState('');
  const [profile,setProfile]=useState<any>(null);
  const [cache,setCache]=useState<any>(null);
+ const [comparison,setComparison]=useState<any>(null);
  const key=JSON.stringify(p.project);
  const current=indexKey===key?index:null;
  const valid=plan&&planKey===key;
- const reset=()=>setPlan(null);
+ const reset=()=>{setPlan(null);setComparison(null);};
  return <div className="card-section">
  <div className="sec-title">{tr('استوديو منارة 3 — المونتاج بالمحادثة','Manarah 3 — Conversational Editing')}</div>
  <small>{tr('تغييرات حقيقية قابلة للتراجع، دون تعديل الملفات الأصلية.','Real undoable edits; original files remain unchanged.')}</small>
@@ -32,10 +33,14 @@ export default function CreativeWorkspace(p:Props){
  {index&&!current&&<small>{tr('تغير المشروع؛ أعد الفهرسة','Project changed; rebuild index')}</small>}
  <textarea value={request} maxLength={1500} disabled={p.busy} onChange={e=>{setRequest(e.target.value);reset();}} placeholder={tr('مثال: اجعل الألوان سينمائية، عمودي، مستوى الموسيقى 10%، قسم 12.5','e.g. cinematic, vertical, music gain 10%, split 12.5')}/>
  {provider!=='local-deterministic'&&provider!=='ollama'&&<small>{tr('يُرسل الطلب ومقتطفات مطابقة فقط إلى المحرك المختار؛ لا تستخدم بيانات حساسة.','Sends request and matching excerpts to selected provider; no sensitive data.')}</small>}
- <button disabled={p.busy||!request.trim()||(provider==='ollama'&&!model.trim())} onClick={()=>{if(!['ollama','local-deterministic'].includes(provider)&&!confirm('Send this edit request and matching transcript excerpts to the selected external agent?'))return;setPlan(null);void p.onRunJob('creative_plan',{project:p.project,request,provider,model,therapy,index:current||undefined},(r:any)=>{setPlan(r);setPlanKey(key);});}}>{tr('اقتراح التعديلات','Propose edits')}</button>
+ <button disabled={p.busy||!request.trim()||(provider==='ollama'&&!model.trim())} onClick={()=>{if(!['ollama','local-deterministic'].includes(provider)&&!confirm('Send this edit request and matching transcript excerpts to the selected external agent?'))return;reset();void p.onRunJob('creative_plan',{project:p.project,request,provider,model,therapy,index:current||undefined},(r:any)=>{setPlan(r);setPlanKey(key);});}}>{tr('اقتراح التعديلات','Propose edits')}</button>
  {plan&&<div className="mini-card"><small>{plan.beforeDuration.toFixed(2)}s → {plan.afterDuration.toFixed(2)}s</small>
  {plan.commands.map((c:any,i:number)=><pre key={i} style={{whiteSpace:'pre-wrap'}}>{JSON.stringify(c,null,2)}</pre>)}
- <button disabled={p.busy||!valid} onClick={()=>{if(confirm(tr('تطبيق التعديلات المحددة؟ يمكنك التراجع.','Apply these edits? Undo is available.')))void p.onRunJob('creative_apply',{project:p.project,plan,approved:true},(r:any)=>{p.onApply(r.project);setPlan(null);setProfile(null);});}}>{tr('اعتماد وتطبيق','Approve & apply')}</button>
+ <button disabled={p.busy||!valid} onClick={()=>{setComparison(null);void p.onRunJob('creative_preview',{project:p.project,plan,model:vision},setComparison);}}>{tr('رندر قبل وبعد (حتى دقيقتين)','Render before & after (up to 2 minutes)')}</button>
+ {comparison&&valid&&<div className="mini-card">
+ {comparison.candidates.map((c:any)=><div key={c.label}><strong>{c.label==='before'?tr('قبل','Before'):tr('بعد','After')}</strong><video controls preload="metadata" src={c.media?.url} style={{width:'100%',maxHeight:200}}/><small>{c.technical.width}×{c.technical.height} · {c.duration.toFixed(2)}s · LUFS: {c.technical.audio.input_i??'n/a'}</small><details><summary>{tr('الفترات السوداء والثابتة وقياسات الصوت','Technical measurements')}</summary><pre style={{whiteSpace:'pre-wrap'}}>{JSON.stringify(c.technical,null,2)}</pre></details></div>)}
+ <small>{tr('اقتراح المراجعة وليس قراراً نهائياً','Review suggestion, not a final decision')}: {comparison.rating.choice} — {comparison.rating.reason}</small></div>}
+ <button disabled={p.busy||!valid} onClick={()=>{if(confirm(tr('تطبيق التعديلات المحددة؟ يمكنك التراجع.','Apply these edits? Undo is available.')))void p.onRunJob('creative_apply',{project:p.project,plan,approved:true},(r:any)=>{p.onApply(r.project);reset();setProfile(null);});}}>{tr('اعتماد وتطبيق','Approve & apply')}</button>
  {!valid&&<small>{tr('الخطة قديمة؛ أعد التخطيط','Stale plan; re-plan')}</small>}</div>}
  <button disabled={p.busy} onClick={()=>void p.onRunJob('creative_preferences',{projectId:p.project.id},setProfile)}>{tr('ذاكرة التفضيلات المقبولة','Accepted edit preferences')}</button>
  {profile&&<><pre style={{whiteSpace:'pre-wrap'}}>{JSON.stringify(profile,null,2)}</pre><button disabled={p.busy} onClick={()=>{if(confirm('Clear this project edit preference history?'))void p.onRunJob('creative_preferences',{projectId:p.project.id,clear:true},setProfile);}}>{tr('مسح الذاكرة','Clear memory')}</button></>}

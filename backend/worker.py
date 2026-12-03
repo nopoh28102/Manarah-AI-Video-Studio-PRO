@@ -72,6 +72,7 @@ from visual_explainer import plan_project as visual_plan, render_scenes as visua
 
 from creative_core import index_video,search_index,plan_edit,apply_edit,preferences,clear_index
 from motion_compiler import starter as original_starter, plan as original_plan, render as original_render
+from creative_preview import preview as creative_preview
 
 def execute(op,d):
     if op=='render_cache_status':
@@ -84,6 +85,7 @@ def execute(op,d):
     if op=='creative_index':return index_video(d['project'],d.get('model',''),d.get('therapy',True),progress)
     if op=='creative_search':return {'matches':search_index(d['index'],d['query'])}
     if op=='creative_plan':return plan_edit(d['project'],d['request'],d.get('provider','local-deterministic'),d.get('model',''),d.get('therapy',True),d.get('index'))
+    if op=='creative_preview':return creative_preview(d['project'],d['plan'],d.get('model',''),progress)
     if op=='creative_apply':return apply_edit(d['project'],d['plan'],d.get('approved',False))
     if op=='creative_preferences':return preferences(d['projectId'],d.get('clear',False))
     if op=='director_stock_candidates':return director_stock_candidates(d['provider'],d['kind'],d['query'])
