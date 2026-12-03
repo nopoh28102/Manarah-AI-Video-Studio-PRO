@@ -172,6 +172,9 @@ function worker(op: string, data: any) {
   if (active) throw Error('Another operation is running');
   if (!operations.has(op)) throw Error('Unknown operation: ' + op);
   verify(data);
+  if(op==='conversational_compare'){
+    for(const file of [data?.before,data?.after]) if(typeof file!=='string'||!authorized(file)||!existsSync(file)) throw Error('Select or render both authorized candidate videos first');
+  }
   const id = randomUUID();
   const dev = !app.isPackaged;
   const root = dev ? path.join(app.getAppPath(), 'backend') : path.join(process.resourcesPath, 'backend');
