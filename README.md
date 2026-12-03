@@ -48,3 +48,6 @@ npm run test:packaged
 
 ## Studio 3.1 production workflow
 Unified Executive Director plan, selected scene engines, independent recorded narration or ElevenLabs, explicit preflight, bounded collaborative design/quality calls, adaptive CPU policy and editable timeline. Optional Blender CPU virtual stage supports short stylized 3D shots (not lip sync or photorealistic generation). No Ollama. See [Studio 3.1 scope and limitations](docs/STUDIO_31_EXECUTION.md). A release is prepared only from a passing main-branch installer build; installer is unsigned.
+
+## Local IDE MCP integration (V4)
+See [IDE MCP setup and creative workflow](docs/IDE-MCP.md). Use the IDE's signed-in model to author the storyboard; Manarah performs real local rendering. No Ollama or separate LLM API key is required.

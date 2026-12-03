@@ -304,6 +304,10 @@ def execute(op,d):
                 return json.loads(row[0])
     raise ValueError('Unknown operation')
 if __name__=='__main__':
+    if '--mcp' in sys.argv:
+        from studio_mcp_server import serve
+        serve(execute)
+        sys.exit(0)
     try:
         from adaptive_performance import scope
         payload=json.load(sys.stdin);data=payload.get('data',{})

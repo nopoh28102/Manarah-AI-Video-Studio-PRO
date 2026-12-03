@@ -1,0 +1,165 @@
+"""Local stdio MCP server: the IDE authors scenes, Manarah renders them.
+
+No shell tool, arbitrary output paths, hidden LLM calls or automatic cloud spend.
+Jobs are bounded to one active render per server; keep the IDE connection open.
+"""
+import copy, json, math, os, re, subprocess, sys, threading, uuid
+from pathlib import Path
+from contextlib import redirect_stdout
+
+PRESETS=['draft','landscape','portrait','square','uhd']
+ROUTES=['original-motion','motion','manim-2d','manim-network','manim-orbit','opus-title']
+PROTOCOLS={'2024-11-05','2025-03-26','2025-06-18','2025-11-25'}
+def obj(properties,required=()):
+    return {'type':'object','properties':properties,'required':list(required),'additionalProperties':False}
+def s(description='',**kw):return {'type':'string','description':description,**kw}
+def b():return {'type':'boolean'}
+def number(lo,hi):return {'type':'number','minimum':lo,'maximum':hi}
+SCENE=obj({'title':s(maxLength=80),'narration':s(maxLength=600),'seconds':number(2.5,15),
+    'items':{'type':'array','maxItems':3,'items':s(maxLength=80)},
+    'route':s(enum=ROUTES),'templateId':s(maxLength=80),'sfxPrompt':s(maxLength=500),
+    'originalScene':{'type':'object','description':'Optional validated motion schema: version:1,name,preset,duration,background #RRGGBB,elements[1..24]. Each element kind text/rect/circle/line, color, width,height,fontSize, text if needed, keyframes 2..8 with t,x,y,scale,opacity. Normalized coordinates. No code.'}},('title','seconds'))
+def tooldef(name,description,schema,read_only=False):
+    return {'name':name,'description':description,'inputSchema':schema,'annotations':{'readOnlyHint':read_only,'destructiveHint':False,'openWorldHint':False}}
+TOOLS=[
+ tooldef('studio_status','Check local engine availability and output workspace; does not authenticate cloud accounts.',obj({}),True),
+ tooldef('analyze_reference','Measure a reference placed by the user in the workspace references folder. Local-only, no video upload.',obj({'filename':s('Exact filename in references folder')},('filename',)),True),
+ tooldef('plan_video','Author a complete storyboard from this IDE chat. Supply actual approved text, scene lengths and routes, optionally detailed originalScene designs. No other LLM invoked. Returns plan ID and local preflight.',obj({'title':s(maxLength=120),'preset':s(enum=PRESETS),'scenes':{'type':'array','minItems':1,'maxItems':12,'items':SCENE},'music':b(),'sfx':b(),'style':s(enum=['editorial','cinematic','clinical'])},('title','preset','scenes'))),
+ tooldef('start_render','Start an actual local video render of a previously planned storyboard. Ask the user to approve before calling. No paid audio or external AI in this version. Poll render_status for completion.',obj({'plan_id':s(),'approved':b()},('plan_id','approved'))),
+ tooldef('render_status','Get actual render progress and, only on success, MP4 and editable project paths. Keep IDE connected until complete.',obj({'job_id':s()},('job_id',)),True),
+]
+class Studio:
+    def __init__(self,execute,root=None,launch=None):
+        self.execute=execute
+        self.root=Path(root or os.environ.get('MANARAH_MCP_ROOT',str(Path.home()/'Videos'/'Manarah-MCP'))).resolve()
+        self.root.mkdir(parents=True,exist_ok=True)
+        self.references=self.root/'references';self.references.mkdir(exist_ok=True)
+        self.plans={};self.jobs={};self.lock=threading.Lock()
+        self.launch=launch or ([sys.executable] if getattr(sys,'frozen',False) else [sys.executable,str(Path(__file__).with_name('worker.py').resolve())])
+    def call(self,name,a):
+        if not isinstance(a,dict):raise ValueError('Expected object arguments')
+        spec=next((t for t in TOOLS if t['name']==name),None)
+        if not spec:raise ValueError('Unknown tool')
+        schema=spec['inputSchema']
+        if set(a)-set(schema['properties']) or any(k not in a for k in schema['required']):raise ValueError('Invalid tool arguments')
+        if name=='studio_status':
+            from engine import tool
+            engines={}
+            for k in ('ffmpeg','ffprobe','node','blender','hyperframes','codex','claude','agy','elevenlabs'):
+                try:tool(k);engines[k]=True
+                except Exception:engines[k]=False
+            return {'workspace':str(self.root),'referenceFolder':str(self.references),'enginesInstalled':engines,'cloudAccountsVerified':False,'paidAudio':False,'notes':'IDE supplies creative intelligence. No LLM is called by the MCP server.'}
+        if name=='analyze_reference':
+            filename=a['filename']
+            if not isinstance(filename,str) or not filename or Path(filename).name!=filename or '/' in filename or '\\' in filename:raise ValueError('Use a filename only')
+            p=(self.references/filename).resolve(strict=True)
+            if p.parent!=self.references.resolve() or not p.is_file() or p.suffix.lower() not in ('.mp4','.mov','.mkv','.webm'):raise ValueError('Select a video inside references')
+            if p.stat().st_size>500_000_000:raise ValueError('Reference exceeds 500 MB')
+            return self.execute('conversational_reference',{'path':str(p),'visual':False,'approved':False})
+        if name=='plan_video':return self.plan(a)
+        if name=='start_render':return self.start(a)
+        if name=='render_status':
+            with self.lock:
+                j=self.jobs.get(a['job_id'])
+                if not j:raise ValueError('Unknown job in this session')
+                return copy.deepcopy(j)
+        raise ValueError('Unknown tool')
+    def plan(self,a):
+        from motion_compiler import validate
+        title=a['title'];preset=a['preset'];scenes=a['scenes']
+        if not isinstance(title,str) or not 1<=len(title.strip())<=120 or preset not in PRESETS or not isinstance(scenes,list) or not 1<=len(scenes)<=12:raise ValueError('Invalid storyboard')
+        if any(type(a[k]) is not bool for k in ('music','sfx') if k in a):raise ValueError('Invalid audio options')
+        style=a.get('style','editorial')
+        if style not in ('editorial','cinematic','clinical'):raise ValueError('Invalid style')
+        clean=[]
+        for x in scenes:
+            if not isinstance(x,dict) or set(x)-set(SCENE['properties']) or not isinstance(x.get('title'),str) or not 1<=len(x['title'].strip())<=80:raise ValueError('Invalid scene')
+            d=x.get('seconds');route=x.get('route','original-motion')
+            if type(d) not in (int,float) or not math.isfinite(d) or not 2.5<=d<=15 or route not in ROUTES:raise ValueError('Invalid scene timing or route')
+            for k,maxlen in [('narration',600),('templateId',80),('sfxPrompt',500)]:
+                if k in x and (not isinstance(x[k],str) or len(x[k])>maxlen):raise ValueError('Invalid scene '+k)
+            items=x.get('items',[])
+            if not isinstance(items,list) or len(items)>3 or any(not isinstance(i,str) or len(i)>80 for i in items):raise ValueError('Invalid scene items')
+            clean.append({**x,'route':route,'items':items})
+        plan=self.execute('director_blueprint',{'blueprint':{'title':title,'scenes':clean},'preset':preset})
+        for src,dst in zip(clean,plan['scenes']):
+            dst['route']=src['route']
+            if dst['route']=='original-motion':
+                if 'originalScene' in src:
+                    design=validate(src['originalScene'])
+                    if design['preset']!=preset or abs(design['duration']-dst['duration'])>.001:raise ValueError('Design must match scene preset and duration')
+                    dst['originalScene']=design
+                else:dst['artStyle']=style
+            elif 'originalScene' in src:raise ValueError('Custom design requires original-motion route')
+        check=self.execute('pipeline_preflight',{'plan':plan,'qualityMode':'local','qualityCalls':0})
+        pid=uuid.uuid4().hex
+        if len(self.plans)>=20:self.plans.pop(next(iter(self.plans)))
+        self.plans[pid]=(plan,a.get('music',False),a.get('sfx',False))
+        return {'plan_id':pid,'preflight':check,'scenes':plan['scenes'],'preset':preset,'audio':'Local music/effects only; narration remains caption text.','requiresApproval':True}
+    def start(self,a):
+        if a.get('approved') is not True:raise PermissionError('User must approve render')
+        pid=a['plan_id']
+        if not isinstance(pid,str) or pid not in self.plans:raise ValueError('Unknown plan')
+        with self.lock:
+            if any(j['state']=='running' for j in self.jobs.values()):raise RuntimeError('One render at a time')
+            if len(self.jobs)>=30:self.jobs.pop(next(iter(self.jobs)))
+            plan,music,sfx=copy.deepcopy(self.plans[pid])
+            jid=uuid.uuid4().hex;folder=self.root/('video-'+jid);folder.mkdir()
+            self.jobs[jid]={'job_id':jid,'state':'running','progress':'Starting local render'}
+            threading.Thread(target=self.render,args=(jid,folder,plan,music,sfx),daemon=True).start()
+            return copy.deepcopy(self.jobs[jid])
+    def render(self,jid,folder,plan,music,sfx):
+        def update(**values):
+            with self.lock:self.jobs[jid].update(values)
+        try:
+            request={'op':'director_execute','data':{'plan':plan,'output':str(folder/'video.mp4'),'fullFrame':True,'music':music,'sfx':sfx,'encoder':'libx264','performanceMode':'auto','qualityOptions':{'mode':'local','maxScenes':2,'maxCalls':0,'approved':True}}}
+            env={k:v for k,v in os.environ.items() if k.upper() not in ('ELEVENLABS_API_KEY','PEXELS_API_KEY','PIXABAY_API_KEY')}
+            env['PYTHONUTF8']='1'
+            with (folder/'render.log').open('w',encoding='utf-8') as log:
+                process=subprocess.Popen(self.launch,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=log,text=True,encoding='utf-8',env=env)
+                try:out,_=process.communicate(json.dumps(request,ensure_ascii=False),timeout=3600)
+                except subprocess.TimeoutExpired:process.kill();process.communicate();raise RuntimeError('Render exceeded one hour')
+            reply=json.loads(out)
+            if process.returncode or not reply.get('ok'):raise RuntimeError(str(reply.get('error','Worker failed'))[:500])
+            result=reply['value'];output=folder/'video.mp4'
+            if not output.is_file() or not result.get('project') or not result.get('review',{}).get('decoded'):raise RuntimeError('Missing verified video or editable project')
+            project=folder/'project.json';project.write_text(json.dumps(result['project'],ensure_ascii=False,indent=2),encoding='utf-8')
+            saved=None
+            if os.environ.get('MANARAH_DB'):
+                try:
+                    saved='MCP '+jid[:12]
+                    self.execute('project_save',{'name':saved,'project':result['project']})
+                except Exception:saved=None
+            update(state='completed',progress='Decoded render completed',output=str(output),project=str(project),studioProjectName=saved,duration=result.get('duration'),quality=result.get('creativeQuality'),review=result.get('review'))
+        except Exception as e:update(state='failed',progress='Render failed',error=str(e)[:500],log=str(folder/'render.log'))
+def serve(execute):
+    out=sys.stdout
+    # Keep stdout exclusively for JSON-RPC; renderer logs go to stderr or render.log.
+    with redirect_stdout(sys.stderr):
+        studio=Studio(execute);initialized=False
+        for line in sys.stdin:
+            ident=None
+            try:
+                if len(line)>250_000:raise ValueError('Request too large')
+                req=json.loads(line)
+                if not isinstance(req,dict) or req.get('jsonrpc')!='2.0':raise ValueError('Invalid JSON-RPC')
+                ident=req.get('id')
+                method=req.get('method');params=req.get('params') or {}
+                if 'id' not in req:continue
+                if method=='initialize':
+                    requested=params.get('protocolVersion')
+                    result={'protocolVersion':requested if requested in PROTOCOLS else '2025-11-25','capabilities':{'tools':{}},'serverInfo':{'name':'manarah-studio','version':'4.0.0-rc.1'},'instructions':'Use plan_video to provide complete scene designs. Ask for approval before start_render; poll render_status until completed.'}
+                    initialized=True
+                elif method=='ping':result={}
+                elif not initialized:raise ValueError('Initialize first')
+                elif method=='tools/list':result={'tools':TOOLS}
+                elif method=='tools/call':
+                    try:
+                        data=studio.call(params['name'],params.get('arguments',{}))
+                        result={'content':[{'type':'text','text':json.dumps(data,ensure_ascii=False)}]}
+                    except Exception as exc:result={'isError':True,'content':[{'type':'text','text':str(exc)[:800]}]}
+                else:
+                    out.write(json.dumps({'jsonrpc':'2.0','id':ident,'error':{'code':-32601,'message':'Method not found'}})+'\n');out.flush();continue
+                response={'jsonrpc':'2.0','id':ident,'result':result}
+            except Exception as exc:response={'jsonrpc':'2.0','id':ident,'error':{'code':-32602,'message':str(exc)[:400]}}
+            out.write(json.dumps(response,ensure_ascii=False)+'\n');out.flush()

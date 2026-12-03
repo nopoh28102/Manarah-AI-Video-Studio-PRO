@@ -1,0 +1,31 @@
+import json,sys,tempfile,unittest,subprocess
+from pathlib import Path
+from unittest.mock import Mock
+from studio_mcp_server import Studio
+
+class StudioMCPTests(unittest.TestCase):
+    def test_plan_and_approval(self):
+        def execute(op,d):
+            if op=='director_blueprint':return {'scenes':[{'duration':5,'route':'auto'}]}
+            if op=='pipeline_preflight':return {'ready':True}
+            raise AssertionError(op)
+        with tempfile.TemporaryDirectory() as root:
+            s=Studio(execute,root)
+            p=s.call('plan_video',{'title':'Demo','preset':'draft','scenes':[{'title':'Hello','seconds':5}]})
+            self.assertTrue(p['preflight']['ready'])
+            self.assertEqual(p['scenes'][0]['route'],'original-motion')
+            with self.assertRaises(PermissionError):s.call('start_render',{'plan_id':p['plan_id'],'approved':False})
+            with self.assertRaises(ValueError):s.call('analyze_reference',{'filename':'../private.mp4'})
+            with self.assertRaises(ValueError):s.call('plan_video',{'title':'Demo','preset':'draft','scenes':[{'title':'Hello','seconds':5,'path':'secret'}]})
+    def test_wire_protocol(self):
+        with tempfile.TemporaryDirectory() as root:
+            import os
+            env={**os.environ,'MANARAH_MCP_ROOT':root,'PYTHONUTF8':'1'}
+            requests=[{'jsonrpc':'2.0','id':1,'method':'initialize','params':{'protocolVersion':'2025-06-18'}},{'jsonrpc':'2.0','method':'notifications/initialized'},{'jsonrpc':'2.0','id':2,'method':'tools/list'}]
+            p=subprocess.run([sys.executable,str(Path(__file__).with_name('worker.py')),'--mcp'],input='\n'.join(json.dumps(x) for x in requests)+'\n',capture_output=True,text=True,encoding='utf-8',env=env,timeout=60)
+            self.assertEqual(p.returncode,0,p.stderr)
+            rows=[json.loads(l) for l in p.stdout.splitlines()]
+            self.assertEqual(len(rows),2)
+            self.assertEqual(rows[0]['result']['protocolVersion'],'2025-06-18')
+            self.assertIn('start_render',[t['name'] for t in rows[1]['result']['tools']])
+if __name__=='__main__':unittest.main()

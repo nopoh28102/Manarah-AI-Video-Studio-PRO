@@ -501,6 +501,13 @@ async function handleProduceViralReel(data: any) {
 }
 
 function setup() {
+  ipcMain.handle('mcp-config', () => {
+    const root=app.isPackaged?path.join(process.resourcesPath,'backend'):path.join(app.getAppPath(),'backend');
+    const py=app.isPackaged?null:resolveDevPython();
+    const command=py?py.executable:path.join(root,process.platform==='win32'?'worker.exe':'worker');
+    const args=py?[...py.prefixArgs,path.join(root,'worker.py'),'--mcp']:['--mcp'];
+    return {mcpServers:{manarah:{command,args,env:{MANARAH_DB:path.join(app.getPath('userData'),'projects.sqlite'),MANARAH_ASSETS:app.isPackaged?path.join(process.resourcesPath,'assets'):path.join(app.getAppPath(),'assets'),PATH:[path.join(root,'ffmpeg'),process.env.PATH||''].join(path.delimiter),PYTHONUTF8:'1'}}}};
+  });
   protocol.handle('studio-media', (req) => {
     const u = new URL(req.url);
     const f = media.get(u.pathname.slice(1));
