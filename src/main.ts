@@ -778,6 +778,8 @@ app.whenReady().then(async () => {
         if (!layout.dock || layout.modes < 11 || layout.screen < layout.viewport * 0.25) {
           throw Error('Dock layout smoke failed ' + JSON.stringify(layout));
         }
+        const studioLayout = await w.webContents.executeJavaScript(`(async()=>{const results=[];for(const mode of ['ai','motion']){document.querySelector('[data-workspace="'+mode+'"]')?.click();await new Promise(r=>setTimeout(r,350));const chat=document.querySelector('[aria-label="Conversational creative studio"]');const next=chat?.nextElementSibling;results.push(!!chat&&!!chat.querySelector('[aria-label="Creative request"]')&&next?.tagName==='DETAILS'&&!next.open);}return results.every(Boolean);})()`);
+        if (!studioLayout) throw Error('Chat-first workspace smoke failed');
         if (process.argv.includes('--media-smoke-test')) await mediaSmoke(w);
         app.exit(0);
       } catch (e) {
