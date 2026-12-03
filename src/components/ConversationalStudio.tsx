@@ -1,5 +1,6 @@
 import React, {useRef,useState} from 'react';
 import type {ProjectV2,Lang,Layer} from '../types/studio';
+import {inferFormat,needsTopic,composeBrief,replacePlannedScene,preferenceStore} from '../core/conversational.mjs';
 type Props={project:ProjectV2;lang:Lang;mode:'ai'|'motion';busy:boolean;layer?:Layer;onRunJob:<T=any>(op:string,data:any,onDone?:(r:T)=>void)=>Promise<T|undefined>;onDirectorResult:(r:any)=>void;onApply:(p:ProjectV2)=>void;onInsert:(r:any,start:number,replaceId?:string)=>void};
 type Task='idea'|'raw'|'edit'|'motion';
 type Message={role:'user'|'studio';text:string};
@@ -17,11 +18,13 @@ export default function ConversationalStudio(p:Props){
  const [preset,setPreset]=useState(p.project.preset),[seconds,setSeconds]=useState(6),[start,setStart]=useState(0);
  const [therapy,setTherapy]=useState(true),[music,setMusic]=useState(false),[sfx,setSfx]=useState(false),[voice,setVoice]=useState(''),[paid,setPaid]=useState(false);
  const [replace,setReplace]=useState(false),[working,setWorking]=useState(false);
+ const [revision,setRevision]=useState(-1),[quality,setQuality]=useState(true),[voices,setVoices]=useState<any[]>([]),[clarification,setClarification]=useState('');
+ const memoryKey='manarah-v4-creative-preferences';
  const guard=useRef(false),conversation=useRef('');
  const key=JSON.stringify(p.project),valid=artifact?.key===key;
  const busy=p.busy||working;
  const say=(s:string)=>setMessages(v=>[...v,{role:'studio',text:s}]);
- const clear=()=>{setArtifact(null);setCheck(null);};
+ const clear=()=>{setArtifact(null);setCheck(null);setRevision(-1);};
  const configChange=()=>{clear();conversation.current='';};
  async function serial(fn:()=>Promise<void>){
   if(guard.current||p.busy)return;guard.current=true;setWorking(true);
@@ -37,16 +40,26 @@ export default function ConversationalStudio(p:Props){
  }
  async function submit(){
   const request=text.trim();if(!request)return;
+  if((task==='idea'||task==='motion')&&needsTopic(request)&&!clarification&&revision<0){setClarification(request);setMessages(v=>[...v,{role:'user',text:request}]);setText('');say(tr('ما الموضوع أو الرسالة التي تريد إيصالها؟','What topic or message should the video communicate?'));return;}
   await serial(async()=>{
    const external=provider!=='local-deterministic';
    if(external&&(task==='raw'||task==='edit')&&therapy){say(tr('للحفاظ على الخصوصية العلاجية، اختر المحرك المحلي.','For patient privacy, select the local provider.'));return;}
    if(external&&!confirm(tr('إرسال وصف العمل العام وقياسات المراجع ومقتطفات النص عند المونتاج إلى حساب الذكاء الاصطناعي؟ لا ترسل معلومات خاصة أو علاجية.','Send public brief, reference metrics and matching video transcript excerpts (for editing) to the selected AI account? Do not include private or patient information.')))return;
    if((task==='raw'||task==='edit')&&!p.project.clips.length){say(tr('أضف فيديو إلى التايم لاين أولاً.','Import video into the timeline first.'));return;}
-   const previous=conversation.current;
-   const combined=external&&previous?previous+'\nRevision: '+request:request;
+   const actual=clarification?clarification+'\n'+request:request;setClarification('');
+   const previous=conversation.current,format=inferFormat(actual)||preset;
+   if(task==='idea')setPreset(format);
    const style=styleSummary(refs);
-   const brief=external&&style.length?combined.slice(0,5000)+'\nReference style metrics (inspiration only; do not copy assets): '+JSON.stringify(style):combined;
-   clear();setText('');setMessages(v=>[...v,{role:'user',text:request}]);
+   const brief=external?composeBrief(previous,actual,style,task==='motion'||task==='edit'?1500:8000):actual;
+   setText('');setMessages(v=>[...v,{role:'user',text:request}]);
+   if(task==='idea'&&revision>=0&&valid&&artifact?.type==='production'){
+    const target=artifact.plan.scenes[revision];
+    const prompt=external?composeBrief('Revise this single scene only. Return one scene: '+JSON.stringify({title:target.title,narration:target.narration,items:target.items}),actual,style,8000):actual;
+    const result=await p.onRunJob('director_plan_idea',{brief:prompt,preset:artifact.plan.project.preset,provider});
+    if(!result?.scenes?.length){say(tr('تعذر تعديل المشهد؛ احتفظت بالخطة السابقة.','Revision failed; previous plan retained.'));return;}
+    setArtifact({...artifact,plan:replacePlannedScene(artifact.plan,revision,result.scenes[0])});setCheck(null);setRevision(-1);say(tr('تم تعديل المشهد المحدد فقط في الخطة.','Only the selected storyboard scene was revised.'));return;
+   }
+   clear();
    if(task==='motion'){
     const target=replace?p.layer:undefined;
     if(replace&&(!target||target.engineMetadata?.templateId!=='original-scene-v1'||target.locked||p.project.tracks.some(t=>t.id===target.trackId&&t.locked))){say(tr('حدد طبقة موشن غير مقفلة.','Select an unlocked motion layer.'));return;}
@@ -64,7 +77,7 @@ export default function ConversationalStudio(p:Props){
     setArtifact({type:'edit',plan,key});say(tr('التعديلات جاهزة للمراجعة والتطبيق دون تغيير المصدر.','Edits are ready to review and apply non-destructively.'));
    }else{
     const raw=task==='raw';
-    const plan=await p.onRunJob(raw?'director_plan_raw':'director_plan_idea',{project:p.project,brief:brief.slice(0,8000),provider,preset:raw?p.project.preset:preset,therapy,trim:false,transcribe:false,vision:'',density:3});
+    const plan=await p.onRunJob(raw?'director_plan_raw':'director_plan_idea',{project:p.project,brief:brief.slice(0,8000),provider,preset:raw?p.project.preset:format,therapy,trim:false,transcribe:false,vision:'',density:3});
     if(!plan){say(tr('تعذر إعداد خطة الإنتاج.','Production planning failed.'));return;}
     // Reference measurements influence grade without reusing assets; do not retime protected footage.
     if(style.length){
@@ -75,12 +88,12 @@ export default function ConversationalStudio(p:Props){
     setArtifact({type:'production',plan,key});
     say(tr('أعددت خطة من ','Prepared a plan with ')+plan.scenes.length+tr(' مشهد. راجعها ثم افحص الجاهزية.',' scenes. Review and run preflight.'));
    }
-   conversation.current=combined.slice(-6500);
+   conversation.current=external?composeBrief(previous,actual,[],6500):actual.slice(0,6500);
   });
  }
  async function preflight(){
   if(!valid||artifact?.type!=='production')return;
-  await serial(async()=>{const r=await p.onRunJob('pipeline_preflight',{plan:artifact.plan,voice:task==='idea'?voice:'',qualityMode:'off',qualityCalls:0});setCheck(r||null);if(r)say(r.ready?tr('الفحص ناجح؛ يمكنك بدء الإنتاج.','Preflight passed; ready to produce.'):tr('توجد متطلبات ناقصة؛ راجع القائمة.','Requirements missing; review the list.'));});
+  await serial(async()=>{const r=await p.onRunJob('pipeline_preflight',{plan:artifact.plan,voice:task==='idea'?voice:'',qualityMode:quality?'local':'off',qualityCalls:0});setCheck(r||null);if(r)say(r.ready?tr('الفحص ناجح؛ يمكنك بدء الإنتاج.','Preflight passed; ready to produce.'):tr('توجد متطلبات ناقصة؛ راجع القائمة.','Requirements missing; review the list.'));});
  }
  async function execute(){
   if(!valid||!check?.ready||artifact?.type!=='production')return;
@@ -88,7 +101,7 @@ export default function ConversationalStudio(p:Props){
    if(!confirm(tr('اعتماد المشاهد والمصادر والتراخيص وبدء الرندر؟','Approve scenes, sources, licenses and start rendering?')))return;
    if(((task==='idea'&&voice)||(paid&&(music||sfx)))&&!confirm(tr('قد تستهلك خدمات ElevenLabs رصيداً من حسابك. هل توافق؟','ElevenLabs may consume account credits. Approve?')))return;
    const output=await api.output('mp4');if(!output)return;
-   const r=await p.onRunJob('director_execute',{plan:artifact.plan,output,voice:task==='idea'?voice:'',music,sfx,fullFrame:task==='idea',encoder:'libx264',performanceMode:'auto',soundOptions:{mode:paid&&(music||sfx)?'compose':'local',approved:paid&&(music||sfx),maxEffects:6,musicVolume:.1,sfxVolume:.16}});
+   const r=await p.onRunJob('director_execute',{plan:artifact.plan,output,voice:task==='idea'?voice:'',music,sfx,fullFrame:task==='idea',encoder:'libx264',performanceMode:'auto',qualityOptions:quality?{mode:'local',maxScenes:2,maxCalls:0,approved:true}:undefined,soundOptions:{mode:paid&&(music||sfx)?'compose':'local',approved:paid&&(music||sfx),maxEffects:6,musicVolume:.1,sfxVolume:.16}});
    if(!r){say(tr('لم يكتمل الإنتاج؛ راجع تقرير الخطأ.','Production failed; check the error report.'));return;}
    p.onDirectorResult(r);clear();say(tr('اكتمل الرندر وأُضيف المشروع القابل للتحرير. راجع النتيجة في المعاينة.','Render complete; editable project loaded. Review the result in the monitor.'));
   });
@@ -106,19 +119,22 @@ export default function ConversationalStudio(p:Props){
   {(task==='raw'||task==='edit')&&<label className="check-row"><input type="checkbox" checked={therapy} disabled={busy} onChange={e=>{setTherapy(e.target.checked);clear();}}/>{tr('حماية التوقيت والخصوصية العلاجية','Protect therapeutic timing and privacy')}</label>}
   {task==='idea'&&<label>{tr('مقاس الفيديو','Video format')}<select value={preset} disabled={busy} onChange={e=>{setPreset(e.target.value);clear();}}>{['landscape','portrait','square','uhd','draft'].map(x=><option key={x}>{x}</option>)}</select></label>}
   {task==='motion'&&<><label>{tr('مدة المشهد بالثواني','Scene seconds')}<input type="number" min={2} max={20} value={seconds} disabled={busy} onChange={e=>{setSeconds(Math.max(2,Math.min(20,+e.target.value||2)));clear();}}/></label><label>{tr('موضع الإدراج','Timeline start')}<input type="number" min={0} step={.1} value={start} disabled={busy||replace} onChange={e=>{setStart(Math.max(0,+e.target.value||0));clear();}}/></label>{p.layer?.engineMetadata?.templateId==='original-scene-v1'&&<label><input type="checkbox" checked={replace} disabled={busy} onChange={e=>{setReplace(e.target.checked);clear();}}/>{tr('استبدال مشهد الموشن المحدد','Replace selected motion scene')}</label>}</>}
+  <details><summary>{tr('تفضيلاتي الإبداعية','Creative preferences')}</summary><small>{tr('يحفظ المقاس وخيارات الموسيقى والمؤثرات فقط على الجهاز؛ لا يحفظ المحادثة أو الملفات.','Stores only format, music and effects locally, not chats or files.')}</small><button disabled={busy} onClick={()=>{try{preferenceStore(localStorage,memoryKey,{preset,music,sfx});say(tr('حُفظت التفضيلات.','Preferences saved.'));}catch{say(tr('تعذر الحفظ.','Could not save preferences.'));}}}>{tr('حفظ تفضيلاتي','Save preferences')}</button><button disabled={busy} onClick={()=>{try{const v=preferenceStore(localStorage,memoryKey);if(v){setPreset(v.preset);setMusic(v.music);setSfx(v.sfx);clear();say(tr('استُعيدت التفضيلات.','Preferences restored.'));}}catch{say(tr('تعذر الاسترجاع.','Could not restore preferences.'));}}}>{tr('استرجاع','Restore')}</button><button disabled={busy} onClick={()=>{try{preferenceStore(localStorage,memoryKey,null);}catch{}say(tr('تم طلب مسح التفضيلات المحلية.','Local preferences cleared if storage is available.'));}}>{tr('مسح','Clear')}</button></details>
   <div role="log" aria-live="polite" style={{maxHeight:300,overflowY:'auto'}}>
    {messages.length===0&&<p>{tr('مثال: اصنع ريلز تعليمي عن الفكرة التالية، بأسلوب سريع وهوية احترافية.','Example: create an educational reel about this idea, with fast pacing and professional design.')}</p>}
    {messages.map((m,i)=><div className="mini-card" key={i}><strong>{m.role==='user'?tr('أنت','You'):tr('الاستوديو','Studio')}</strong><p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{m.text}</p></div>)}
   </div>
+  {revision>=0&&<div className="mini-card"><small>{tr('تعديل المشهد ','Revising scene ')}{revision+1}</small><button disabled={busy} onClick={()=>setRevision(-1)}>{tr('إلغاء','Cancel')}</button></div>}
   <textarea aria-label="Creative request" value={text} maxLength={task==='edit'?1500:6000} disabled={busy} rows={4} onChange={e=>setText(e.target.value)} placeholder={tr('اكتب البرومبت أو طلب التعديل هنا…','Write a prompt or revision here…')}/>
   <button disabled={busy||!text.trim()} onClick={()=>void submit()}>{busy?tr('جارٍ التنفيذ…','Working…'):tr('إرسال إلى المخرج','Send to director')}</button>
   {artifact&&!valid&&<small>{tr('تغير المشروع؛ أعد التخطيط قبل التطبيق.','Project changed; re-plan before applying.')}</small>}
   {artifact?.type==='motion'&&<><video controls src={artifact.result.media.url} style={{width:'100%',maxHeight:240}}/><button disabled={busy||!valid} onClick={()=>{p.onInsert(artifact.result,artifact.at,artifact.replaceId);clear();say(tr('أُدرج المشهد.','Scene inserted.'));}}>{tr('إدراج في التايم لاين','Insert into timeline')}</button></>}
   {artifact?.type==='edit'&&<><small>{artifact.plan.beforeDuration?.toFixed(2)}s → {artifact.plan.afterDuration?.toFixed(2)}s · {artifact.plan.commands?.length} {tr('تعديل','edits')}</small><details><summary>{tr('التعديلات المقترحة','Proposed edits')}</summary>{artifact.plan.commands?.map((c:any,i:number)=><p key={i}>{Object.entries(c).map(([k,v])=>k+': '+String(v)).join(' · ')}</p>)}</details><button disabled={busy||!valid} onClick={()=>void serial(async()=>{if(!confirm(tr('تطبيق التعديلات؟ يمكنك التراجع.','Apply edits? Undo is available.')))return;const r=await p.onRunJob('creative_apply',{project:p.project,plan:artifact.plan,approved:true});if(r?.project){p.onApply(r.project);clear();say(tr('تم تطبيق التعديلات.','Edits applied.'));}})}>{tr('اعتماد وتطبيق التعديلات','Approve and apply edits')}</button></>}
-  {artifact?.type==='production'&&<div className="mini-card"><strong>{tr('خطة المشاهد','Storyboard')}</strong>{artifact.plan.scenes.map((s:any,i:number)=><details key={i}><summary>{i+1}. {s.title} · {s.duration}s</summary><p>{s.narration||s.items?.join(' · ')}</p><small>{s.route}</small></details>)}
+  {artifact?.type==='production'&&<div className="mini-card"><strong>{tr('خطة المشاهد','Storyboard')}</strong>{artifact.plan.scenes.map((s:any,i:number)=><details key={i}><summary>{i+1}. {s.title} · {s.duration}s</summary><p>{s.narration||s.items?.join(' · ')}</p><small>{s.route}</small>{task==='idea'&&<button disabled={busy||!valid} onClick={()=>{setRevision(i);say(tr('ما التعديل الذي تريده في المشهد ','What should change in scene ')+(i+1)+'؟');}}>{tr('تعديل هذا المشهد بالمحادثة','Revise this scene in chat')}</button>}</details>)}
    <label><input type="checkbox" checked={music} disabled={busy} onChange={e=>{setMusic(e.target.checked);setCheck(null);}}/>{tr('موسيقى خلفية','Background music')}</label><label><input type="checkbox" checked={sfx} disabled={busy} onChange={e=>{setSfx(e.target.checked);setCheck(null);}}/>{tr('مؤثرات صوتية','Sound effects')}</label>
    {(music||sfx)&&<label><input type="checkbox" checked={paid} disabled={busy} onChange={e=>{setPaid(e.target.checked);setCheck(null);}}/>ElevenLabs {tr('توليد مدفوع اختياري','optional paid generation')}</label>}
-   {task==='idea'&&<label>{tr('معرف صوت ElevenLabs (اختياري؛ بدونه لا تعليق مولد)','ElevenLabs Voice ID (optional; blank = no generated narration)')}<input value={voice} disabled={busy} onChange={e=>{setVoice(e.target.value);setCheck(null);}}/></label>}
+   {task==='idea'&&<><button disabled={busy} onClick={()=>void serial(async()=>{if(!confirm(tr('الاتصال بمكتبة أصوات حساب ElevenLabs؟','Connect to your ElevenLabs voice library?')))return;const r=await p.onRunJob('eleven_voice_library',{});if(r?.voices)setVoices(r.voices);})}>{tr('تحميل أصوات حسابي','Load account voices')}</button><label>{tr('التعليق الصوتي','Narration voice')}<select value={voice} disabled={busy} onChange={e=>{setVoice(e.target.value);setCheck(null);}}><option value="">{tr('بدون تعليق مولد','No generated narration')}</option>{voices.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}</select></label></>}
+   <label><input type="checkbox" checked={quality} disabled={busy} onChange={e=>{setQuality(e.target.checked);setCheck(null);}}/>{tr('فحص وإصلاح محلي للتصميم (حتى مشهدين)','Local design review and repair (up to two scenes)')}</label>
    <button disabled={busy||!valid} onClick={()=>void preflight()}>{tr('فحص الجاهزية','Check readiness')}</button>
    {check&&<><small>{check.ready?tr('جاهز','Ready'):tr('متطلبات ناقصة','Missing requirements')} · {check.estimatedSeconds}s</small>{[...(check.issues||[]),...(check.scenes||[]).flatMap((s:any)=>s.errors.map((e:string)=>s.scene+': '+e))].map((x:any,i:number)=><p key={i}>{x}</p>)}</>}
    <button disabled={busy||!valid||!check?.ready} onClick={()=>void execute()}>{tr('إنتاج الفيديو والرندر','Produce and render video')}</button>
