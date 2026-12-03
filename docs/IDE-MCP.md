@@ -21,3 +21,6 @@ Example: "Use Manarah MCP. Create a cinematic 30-second Arabic portrait reel abo
 
 ## Single-assistant operation
 Claude Code alone OR Codex CLI alone is sufficient. Neither has to call the other. Use `target_seconds` (2.5–180 seconds for new productions, up to 900 seconds per raw source section). Plan durations must sum to the requested target. Generated voice can lengthen a scene, so inspect `durationMatches`; a mismatched result is a draft, not a final duration-verified video. Longer original productions must be divided into sections for now.
+
+## Install the production skill
+Project-scoped skill is already included in .agents/skills (Codex) and .claude/skills (Claude Code). For any folder on Windows, run `powershell -NoProfile -File .\skills\install-manarah-skill.ps1 -Client Codex` (or Claude or Both) from the repository. The packaged application includes the same script under resources/skills. Existing different files are preserved unless you explicitly use -Force; updates are backed up. Restart the chosen client; configure MCP separately. Invoke manarah-video-director, or ask for a video naturally. No second model needed.

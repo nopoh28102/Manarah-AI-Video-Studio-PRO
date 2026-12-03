@@ -49,6 +49,10 @@
       {
         "from": "assets",
         "to": "assets"
+      },
+      {
+        "from": "skills",
+        "to": "skills"
       }
     ],
     "win": {
