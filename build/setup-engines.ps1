@@ -43,7 +43,6 @@ $engines=@(
     @{Name='Node.js';Id='OpenJS.NodeJS.LTS';Command='node.exe';Core=$true},
     @{Name='Git';Id='Git.Git';Command='git.exe';Core=$true},
     @{Name='Blender';Id='BlenderFoundation.Blender';Command='blender.exe';Core=$false},
-    @{Name='Ollama';Id='Ollama.Ollama';Command='ollama.exe';Core=$false},
     @{Name='ComfyUI';Id='Comfy.ComfyUI-Desktop';Command='';Core=$false}
 )
 Refresh-Path

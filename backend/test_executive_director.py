@@ -16,13 +16,16 @@ class DirectorTests(unittest.TestCase):
     def test_idea_real_output_and_editable_project(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d,patch.dict(os.environ,{'MANARAH_DB':str(Path(d)/'db.sqlite'),'MANARAH_MOTION_RENDERER':'ffmpeg'}):
             p=plan_idea('تعلم النطق','draft')
-            p['scenes'][0]['duration']=3
+            p['scenes'][0].update(duration=3,route='original-motion')
             out=Path(d)/'idea.mp4'
             r=execute(p,out)
             self.assertTrue(r['review']['decoded'])
             self.assertEqual(len(r['project']['clips']),1)
+            self.assertEqual(r['project']['clips'][0]['engineMetadata']['templateId'],'original-scene-v1')
             self.assertTrue(Path(r['project']['subtitles']).is_file())
             self.assertTrue(Path(r['manifest']).is_file())
+            self.assertEqual(r['taskGraph']['status'],'completed')
+            self.assertTrue(all(t['status'] in ('completed','skipped','review_required') for t in r['taskGraph']['tasks']))
     def test_raw_timed_overlay_keeps_source(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d,patch.dict(os.environ,{'MANARAH_DB':str(Path(d)/'db.sqlite'),'MANARAH_MOTION_RENDERER':'ffmpeg'}):
             src=Path(d)/'src.mp4';srt=Path(d)/'src.srt'

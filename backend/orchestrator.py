@@ -62,8 +62,6 @@ def _find_tool(name):
 
 def provider_capabilities():
     """Detect all AI providers, capabilities, privacy tiers, and local reachability."""
-    ollama_models = []
-    ollama_ok = False
 
     codex_p = _find_tool('codex')
     claude_p = _find_tool('claude')
@@ -95,15 +93,6 @@ def provider_capabilities():
             'paidApiKeyRequired': False,
             'privacyNote': 'Delegates production-planning tasks to the official Antigravity CLI under your configured account.',
         },
-        'ollama': {
-            'installed': bool(_find_tool('ollama')),
-            'reachable': ollama_ok,
-            'models': ollama_models,
-            'tier': 'local',
-            'authMode': 'excluded-optional',
-            'paidApiKeyRequired': False,
-            'privacyNote': 'Excluded/optional on low-RAM devices.',
-        },
         'elevenlabs': {
             'installed': bool(eleven_p),
             'path': eleven_p,
@@ -124,9 +113,15 @@ def provider_capabilities():
     return {
         'providers': providers,
         'noSilentPaidFallback': True,
-        'recommendedForScript': 'claude' if providers['claude']['installed'] else ('codex' if providers['codex']['installed'] else ('ollama' if ollama_models else 'local-deterministic')),
-        'recommendedForCode': 'codex' if providers['codex']['installed'] else ('claude' if providers['claude']['installed'] else ('ollama' if ollama_models else 'local-deterministic')),
+        'collaboration':{'providers':['claude','antigravity','codex'],'available':all(providers[p]['installed'] for p in ('claude','antigravity','codex')),'callsPerPlan':3,'authentication':'not tested','fallback':'explicit user choice only'},
+        'recommendedForScript': 'claude' if providers['claude']['installed'] else ('codex' if providers['codex']['installed'] else ('antigravity' if providers['antigravity']['installed'] else 'local-deterministic')),
+        'recommendedForCode': 'codex' if providers['codex']['installed'] else ('claude' if providers['claude']['installed'] else ('antigravity' if providers['antigravity']['installed'] else 'local-deterministic')),
     }
+
+
+def cli_environment():
+    blocked={'ELEVENLABS_API_KEY','PEXELS_API_KEY','PIXABAY_API_KEY','OPENAI_API_KEY','CODEX_API_KEY','ANTHROPIC_API_KEY','GEMINI_API_KEY','GOOGLE_API_KEY','AGY_API_KEY','ANTHROPIC_AUTH_TOKEN'}
+    return {k:v for k,v in os.environ.items() if k.upper() not in blocked}
 
 
 def invoke_provider(provider, prompt, model='', timeout=240, retries=1, local_only=False):
@@ -135,34 +130,32 @@ def invoke_provider(provider, prompt, model='', timeout=240, retries=1, local_on
         raise ValueError('Gemini CLI was replaced; choose Antigravity and sign in explicitly.')
     if provider == 'local-deterministic':
         return {'notes': 'Local deterministic mode active.'}
-    if local_only and provider not in ('ollama', 'local-deterministic'):
+    if local_only and provider != 'local-deterministic':
         raise PermissionError('Local-only privacy mode is active; cloud providers are blocked.')
 
-    if provider == 'antigravity':
-        retries = 0  # Never auto-retry account/quota failures.
+    if provider in ('collaborative','collaborative-parallel'):
+        from collaborative_ai import solve
+        return solve(prompt,ask=invoke_provider,timeout=timeout,parallel=provider=='collaborative-parallel')
+    if provider not in ('codex','claude','antigravity'):raise ValueError('Unsupported provider; local model execution is disabled')
+    retries = 0  # Do not silently replay quota-consuming tasks.
     last_err = None
     for attempt in range(max(1, int(retries) + 1)):
         try:
-            if provider == 'ollama':
-                if not model or 'cloud' in model.lower() or not re.fullmatch(r'[A-Za-z0-9._:/-]{1,120}', model):
-                    raise ValueError('Choose an installed local Ollama model')
-                res = request(11434, '/api/chat', {'model': model, 'stream': False, 'format': 'json', 'messages': [{'role': 'user', 'content': prompt}]})
-                raw = res['message']['content']
-            elif provider == 'codex':
+            if provider == 'codex':
                 args = [tool('codex'), 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '-']
-                env = {k: v for k, v in os.environ.items() if k not in ('ELEVENLABS_API_KEY','PEXELS_API_KEY','PIXABAY_API_KEY')}
+                env = cli_environment()
                 with tempfile.TemporaryDirectory(prefix='codex-run-') as tmp:
                     p = subprocess.run(args, input=prompt, cwd=tmp, env=env, capture_output=True, encoding='utf-8', errors='replace', timeout=timeout)
                 if p.returncode:
-                    raise RuntimeError('codex failed: ' + (p.stderr or p.stdout)[-1000:])
+                    raise RuntimeError('Codex task failed: check official login, quota, CLI version and connectivity. No silent retry.')
                 raw = p.stdout
             elif provider == 'claude':
                 args = [tool('claude'), '-p', '--tools', '', '--output-format', 'text']
-                env = {k: v for k, v in os.environ.items() if k != 'ELEVENLABS_API_KEY'}
+                env = cli_environment()
                 with tempfile.TemporaryDirectory(prefix='claude-run-') as tmp:
                     p = subprocess.run(args, input=prompt, cwd=tmp, env=env, capture_output=True, encoding='utf-8', errors='replace', timeout=timeout)
                 if p.returncode:
-                    raise RuntimeError('claude failed: ' + (p.stderr or p.stdout)[-1000:])
+                    raise RuntimeError('Claude task failed: check official login, quota, CLI version and connectivity. No silent retry.')
                 raw = p.stdout
             elif provider == 'antigravity':
                 from antigravity_agent import run_task
@@ -251,9 +244,10 @@ def run_12_agent_studio(brief, provider='local-deterministic', model='', project
     """Execute the 12-Role Multi-Agent Production Studio with Shared State & Decision Log."""
     if not 1 <= len(str(brief or '').strip()) <= 8000:
         raise ValueError('Enter production brief (1–8000 characters)')
-    if provider not in ('codex', 'claude', 'antigravity', 'ollama', 'both', 'local-deterministic'):
+    if provider not in ('codex', 'claude', 'antigravity', 'collaborative', 'collaborative-parallel', 'collaborative-specialists', 'both', 'local-deterministic'):
         raise ValueError('Unknown provider')
 
+    if local_only and provider!='local-deterministic':raise PermissionError('Cloud collaboration is blocked in local-only mode')
     session_id = uuid.uuid4().hex[:12]
     decisions = []
     shared_state = {
@@ -280,6 +274,14 @@ def run_12_agent_studio(brief, provider='local-deterministic', model='', project
                 'approved': True,
             })
         shared_state['blueprint'] = blueprint
+    elif provider=='collaborative-specialists':
+        from specialist_team import run
+        def save(state):
+            snapshot={**shared_state,'decisions':state['decisions'],'specialistTasks':state['tasks'],'reviewRequired':True}
+            with _db() as conn:
+                conn.execute('INSERT INTO agent_sessions VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET stage=excluded.stage,state=excluded.state,updated=excluded.updated',(session_id,str(brief)[:80],provider,'specialist-planning',json.dumps(snapshot,ensure_ascii=False),time.time()))
+        bp,state=run(brief,AGENT_ROLES_12,ask,tpl_ids,save,progress)
+        shared_state.update(blueprint=_validate_blueprint(bp),decisions=state['decisions'],specialistTasks=state['tasks'],executionMode='specialist-dag',reviewRequired=True)
     else:
         # Execute real structured 12-role pipeline grouped into 3 high-signal AI passes (to respect CLI quotas & latency)
         # while producing distinct, typed, verifiable decisions for all 12 roles!
@@ -288,9 +290,10 @@ def run_12_agent_studio(brief, provider='local-deterministic', model='', project
             ('Stage 2: Editing, Motion, Character & VFX', AGENT_ROLES_12[4:8]),
             ('Stage 3: Audio, Color, Arabic QA & Final Blueprint', AGENT_ROLES_12[8:12]),
         ]
-        for g_idx, (stage_name, group_roles) in enumerate(groups):
-            active_prov = ('claude' if g_idx % 2 == 0 else 'codex') if provider == 'both' else provider
-            progress(f'{stage_name} ({active_prov})')
+        def run_group(g_idx,prior):
+            stage_name,group_roles=groups[g_idx]
+            active_prov = ('claude','antigravity','codex')[g_idx] if provider in ('collaborative','collaborative-parallel') else (('claude' if g_idx % 2 == 0 else 'codex') if provider == 'both' else provider)
+            if provider!='collaborative-parallel' or g_idx==2:progress(f'{stage_name} ({active_prov})')
             role_spec = [{'role': r[0], 'name': r[1], 'mandate': r[3]} for r in group_roles]
             is_final = (g_idx == len(groups) - 1)
             schema_hint = (
@@ -298,22 +301,24 @@ def run_12_agent_studio(brief, provider='local-deterministic', model='', project
                 '"blueprint":{"title":"...","preset":"landscape","colorGrade":{"enabled":true,"contrast":1.06,"saturation":1.08,"temperature":0.04,"vignette":0.15},'
                 '"audioMaster":{"platformPreset":"youtube","targetLufs":-14,"truePeak":-1,"ducking":true},'
                 '"scenes":[{"id":"scene-1","title":"...","subtitle":"...","badge":"...","templateId":"one of ' + ','.join(tpl_ids[:8]) + '",'
-                '"items":["...","..."],"narration":"short Arabic narration","seconds":5,"transition":"dissolve"}]}}'
+                '"items":["...","..."],"narration":"short Arabic narration","seconds":5,"transition":"dissolve","route":"auto|motion|original-motion|manim-2d|manim-network|manim-orbit|opus-title","sfxPrompt":"optional original sound description"}]}}'
                 if is_final else
                 '{"decisions":[{"role":"...","notes":"concise actionable decision"}]}'
             )
             prompt = (
                 f'You are executing {stage_name} in Manarah AI Video Studio PRO Multi-Agent Studio.\n'
                 f'Roles in this stage: {json.dumps(role_spec, ensure_ascii=False)}\n'
-                f'Prior decisions: {json.dumps(decisions, ensure_ascii=False)[:12000]}\n'
+                f'Prior decisions: {json.dumps(prior, ensure_ascii=False)[:12000]}\n'
                 f'User brief: {brief}\n'
                 f'Return ONLY valid JSON matching: {schema_hint}\n'
-                'Prioritize high-craft Arabic educational clarity, RTL typography, and therapy-safe pacing. No tools or code.'
+                'Prioritize high-craft Arabic educational clarity, RTL typography, and therapy-safe pacing. Select original-motion for a new diagram or typographic composition; Manim for a geometric explanation; Opus for titles. Never invent footage, paths, statistics or claims. No tools or code.'
             )
             res = ask(active_prov, prompt, model, local_only=local_only)
             returned = {d.get('role'): d.get('notes', '') for d in res.get('decisions', []) if isinstance(d, dict)}
+            if provider in ('collaborative','collaborative-parallel') and any(not isinstance(returned.get(r[0]),str) or not returned[r[0]].strip() for r in group_roles):raise ValueError('Incomplete agent handoff: '+active_prov)
+            rows=[]
             for role_id, role_en, role_ar, _ in group_roles:
-                decisions.append({
+                rows.append({
                     'role': role_id,
                     'titleEn': role_en,
                     'titleAr': role_ar,
@@ -321,9 +326,20 @@ def run_12_agent_studio(brief, provider='local-deterministic', model='', project
                     'notes': str(returned.get(role_id, res.get('notes', 'Reviewed and aligned with brief.')))[:1200],
                     'approved': True,
                 })
-            if is_final:
-                bp = res.get('blueprint')
-                shared_state['blueprint'] = _validate_blueprint(bp) if isinstance(bp, dict) else _deterministic_blueprint(brief)
+            return rows,res.get('blueprint')
+        if provider=='collaborative-parallel':
+            from collaborative_ai import independent_pair
+            # Workers must not write concurrently to the line-delimited worker protocol.
+            progress('Claude and Antigravity: two independent planning tasks')
+            first,second=independent_pair(lambda:run_group(0,[]),lambda:run_group(1,[]))
+            decisions.extend(first[0]);decisions.extend(second[0])
+        else:
+            for index in (0,1):
+                rows,_=run_group(index,list(decisions));decisions.extend(rows)
+        rows,bp=run_group(2,list(decisions));decisions.extend(rows)
+        if provider in ('collaborative','collaborative-parallel') and not isinstance(bp,dict):raise ValueError('Final agent did not provide a blueprint')
+        shared_state['blueprint']=_validate_blueprint(bp) if isinstance(bp,dict) else _deterministic_blueprint(brief)
+        shared_state['executionMode']='parallel-handoff' if provider=='collaborative-parallel' else 'sequential-handoff'
 
     with _db() as conn:
         conn.execute(
@@ -355,6 +371,8 @@ def _validate_blueprint(bp):
             'items': [str(x)[:100] for x in (s.get('items') or [])[:4]],
             'narration': str(s.get('narration', ''))[:600],
             'seconds': secs,
+            'route':s.get('route') if s.get('route') in ('auto','motion','original-motion','manim-2d','manim-network','manim-orbit','opus-title') else 'auto',
+            'sfxPrompt':str(s.get('sfxPrompt') or '')[:500],
             'transition': s.get('transition', 'dissolve') if s.get('transition') in ('none', 'fade', 'dissolve', 'slideleft', 'slideright', 'wipeleft', 'fadeblack') else 'dissolve',
         })
     return {

@@ -12,7 +12,7 @@ class ReviewTest(unittest.TestCase):
             def ask(provider,prompt,model):
                 calls.append(prompt)
                 return {'notes':'Try mild grade','settings':{'grade':True}} if len(calls)==1 else {'choice':'after','reason':'Preferred grade'}
-            result=review_loop(project,'Educational video','test-model',out,ask=ask,observe=lambda *args:'Blue frame')
+            result=review_loop(project,'Educational video','codex-vision',out,ask=ask,observe=lambda *args:'Blue frame')
             self.assertEqual(result['comparison']['choice'],'after');self.assertTrue(result['project']['grade'])
             self.assertTrue(result['human_approval_required']);self.assertTrue(out.is_file())
             self.assertAlmostEqual(result['duration'],2,delta=.25);self.assertFalse(project['grade'])

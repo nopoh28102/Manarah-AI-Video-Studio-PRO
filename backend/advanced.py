@@ -10,7 +10,7 @@ def _safe_which(name):
 
 def extended_inventory():
     result=inventory()
-    result.update({x:_safe_which(x) for x in ('elevenlabs','ollama','git','winget','deep-filter','realesrgan-ncnn-vulkan','rife-ncnn-vulkan')})
+    result.update({x:_safe_which(x) for x in ('elevenlabs','agy','git','winget','deep-filter','realesrgan-ncnn-vulkan','rife-ncnn-vulkan')})
     if result.get('nvidia-smi'):
         try: result['gpu']=run([result['nvidia-smi'],'--query-gpu=name,memory.total,driver_version','--format=csv,noheader'],timeout=20)[0].strip()
         except Exception as e: result['gpu']=str(e)
@@ -29,9 +29,9 @@ def setup_engines(core=True,detect=False,progress=lambda s:None,tools=False):
     return {'log':(stdout+'\n'+stderr)[-12000:],'restart_required':not detect}
 
 def install(kind):
-    ids={'ffmpeg':'Gyan.FFmpeg','node':'OpenJS.NodeJS.LTS','blender':'BlenderFoundation.Blender','ollama':'Ollama.Ollama','git':'Git.Git','python':'Python.Python.3.12'}
+    ids={'ffmpeg':'Gyan.FFmpeg','node':'OpenJS.NodeJS.LTS','blender':'BlenderFoundation.Blender','git':'Git.Git','python':'Python.Python.3.12'}
     if os.name!='nt' or kind not in ids: raise ValueError('Unsupported package')
-    executable={'ffmpeg':'ffmpeg','node':'node','blender':'blender','ollama':'ollama','git':'git'}.get(kind)
+    executable={'ffmpeg':'ffmpeg','node':'node','blender':'blender','git':'git'}.get(kind)
     if executable and shutil.which(executable):return {'package':ids[kind],'message':'Already present; skipped'}
     if kind=='python' and shutil.which('py'):
         try:

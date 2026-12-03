@@ -112,6 +112,9 @@ def _frame_visual_metrics(path, start, end, samples=4):
 def semantic_analyze_pro(project, therapy_safe=True, vision_model='', speech=False, progress=lambda s: None):
     """Multi-level Semantic Video Analysis with Speech Therapy & Special Education Safety Guard."""
     clips = validate(project)
+    if vision_model:
+        if therapy_safe:raise PermissionError('Cloud frame review blocked for therapy-safe projects')
+        if vision_model!='codex-vision' or len(clips)>8:raise ValueError('Cloud frame review supports at most 8 clips per operation')
     clip_reports = []
     cut_suggestions = []
     motion_cues = []
@@ -161,8 +164,8 @@ def semantic_analyze_pro(project, therapy_safe=True, vision_model='', speech=Fal
 
         vis_obs = []
         if vision_model:
-            for t in (a + (b - a) * 0.25, a + (b - a) * 0.75):
-                vis_obs.append({'time': round(t, 2), 'description': vision_frame(p, t, vision_model)})
+            from cloud_vision import observe
+            vis_obs=observe(p,[a+(b-a)*.25,a+(b-a)*.75])
 
         clip_reports.append({
             'index': i,
