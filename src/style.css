@@ -320,3 +320,25 @@ input[type="color"] { height: 28px; padding: 2px; cursor: pointer; }
 .pro-modal pre { margin: 0; overflow: auto; max-height: 55vh; background: #0b0f17; padding: 10px; border-radius: 6px; font-size: 11px; }
 .modal-rows { display: flex; flex-direction: column; gap: 5px; overflow: auto; max-height: 50vh; }
 .modal-foot { display: flex; justify-content: flex-end; }
+
+
+/* Timeline 3.1.1: independent ruler, full-width canvas, synchronized lanes and pointer scrubbing. */
+.pro-timeline { min-width:0; min-height:0; user-select:none; }
+.timeline-toolbar { height:auto; min-height:34px; flex-wrap:wrap; justify-content:flex-start; padding:4px 8px; gap:5px 10px; }
+.tl-tools-left,.tl-tools-right { flex-wrap:wrap; min-width:0; flex-shrink:1; }
+.tl-tools-right { margin-left:auto; }
+.tl-zoom { width:auto; flex-shrink:0; }
+.tl-zoom input { width:76px; min-width:40px; }
+.track-headers { overflow:hidden; padding-bottom:16px; }
+.ruler-corner,.time-ruler { height:28px; box-sizing:border-box; }
+.ruler-corner { position:sticky; top:0; z-index:7; background:#111622; font-variant-numeric:tabular-nums; }
+.track-header,.track-lane { height:44px; min-height:44px; box-sizing:border-box; }
+.tracks-canvas { min-width:100%; }
+.time-ruler { cursor:ew-resize; touch-action:none; overflow:hidden; z-index:8; }
+.ruler-tick { top:4px; height:23px; padding-left:5px; font-size:10px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.playhead-ruler-marker { position:absolute; top:0; left:0; height:28px; width:1px; background:var(--accent-2); pointer-events:none; will-change:transform; }
+.playhead-cap { width:13px; height:12px; transform:translateX(-6px); }
+.playhead-line { top:28px; left:0; width:1px; background:none; pointer-events:auto; cursor:ew-resize; touch-action:none; will-change:transform; }
+.playhead-line::before { content:''; position:absolute; left:-5px; right:-6px; top:0; bottom:0; }
+.playhead-line::after { content:''; position:absolute; left:0; width:2px; top:0; bottom:0; background:var(--accent-2); pointer-events:none; }
+@media (max-width:900px) { .track-headers { width:132px; } .timeline-toolbar button { padding:3px 5px; } }

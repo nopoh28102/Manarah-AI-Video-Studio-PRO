@@ -56,6 +56,7 @@ export default function App() {
   const lock = useRef(false);
   const t = STRINGS[lang];
   const total = totalTimelineDuration(project.clips);
+  useEffect(()=>{if(total>0)setPlayhead(t=>Math.min(t,total));},[total]);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -604,7 +605,7 @@ export default function App() {
               project={project}
               assets={assets}
               playhead={playhead}
-              onPlayheadChange={setPlayhead}
+              onPlayheadChange={time=>{setPlaying(false);setPlayhead(time);setMonitorMode('live');}}
               selectedClip={selectedClip}
               onSelectClip={(i) => { setSelectedClip(i); setMonitorMode('live'); }}
               selectedLayer={selectedLayer}

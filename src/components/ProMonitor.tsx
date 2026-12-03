@@ -96,6 +96,8 @@ export default function ProMonitor(p: ProMonitorProps) {
   const total = totalTimelineDuration(p.project.clips);
   const fps = p.project.fps || 30;
   const located = locateClip(p.project.clips, p.playhead);
+  const desiredSeek=useRef<number|null>(null);
+  desiredSeek.current=p.monitorMode==='live'&&located&&!p.playing?located.sourceTime:null;
   const activeClip = located ? p.project.clips[located.index] : p.project.clips[p.selectedClipIndex];
   const clipAsset = activeClip ? p.assets[activeClip.path] : null;
   const videoSrcUrl =
@@ -125,11 +127,12 @@ export default function ProMonitor(p: ProMonitorProps) {
     const speed = (activeClip?.speed || 1) * shuttleRate;
     v.playbackRate = Math.max(0.25, Math.min(4, speed));
     if (p.monitorMode === 'live' && located && v.readyState > 0) {
-      if (Math.abs(v.currentTime - located.sourceTime) > 0.22) {
-        v.currentTime = located.sourceTime;
+      const tolerance=p.playing?.22:1/(fps*2);
+      if (!v.seeking&&Math.abs(v.currentTime-located.sourceTime)>tolerance) {
+        v.currentTime=located.sourceTime;
       }
     }
-  }, [p.playhead, located?.index, p.monitorMode, shuttleRate, activeClip?.speed]);
+  }, [p.playhead, located?.index, p.monitorMode, shuttleRate, activeClip?.speed,p.playing,fps,videoSrcUrl]);
 
   useEffect(() => {
     const v = videoRef.current;
@@ -272,6 +275,7 @@ export default function ProMonitor(p: ProMonitorProps) {
                   if (p.playing) void videoRef.current.play().catch(() => p.onPlayingChange(false));
                 }
               }}
+              onSeeked={()=>{const v=videoRef.current;const target=desiredSeek.current;if(v&&target!==null&&!v.seeking&&Math.abs(v.currentTime-target)>1/(fps*2))v.currentTime=Math.min(target,Math.max(0,v.duration-.001));}}
               onTimeUpdate={handleTimeUpdate}
               onEnded={handleTimeUpdate}
             />
