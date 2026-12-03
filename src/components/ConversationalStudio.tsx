@@ -1,6 +1,6 @@
 import React, {useRef,useState} from 'react';
 import type {ProjectV2,Lang,Layer} from '../types/studio';
-import {inferFormat,needsTopic,composeBrief,replacePlannedScene,preferenceStore} from '../core/conversational.mjs';
+import {inferFormat,needsTopic,composeBrief,replacePlannedScene,preferenceStore,inferSound,brandPalette,applyMotionPalette} from '../core/conversational.mjs';
 type Props={project:ProjectV2;lang:Lang;mode:'ai'|'motion';busy:boolean;layer?:Layer;onRunJob:<T=any>(op:string,data:any,onDone?:(r:T)=>void)=>Promise<T|undefined>;onDirectorResult:(r:any)=>void;onApply:(p:ProjectV2)=>void;onInsert:(r:any,start:number,replaceId?:string)=>void};
 type Task='idea'|'raw'|'edit'|'motion';
 type Message={role:'user'|'studio';text:string};
@@ -20,6 +20,8 @@ export default function ConversationalStudio(p:Props){
  const [replace,setReplace]=useState(false),[working,setWorking]=useState(false);
  const [autopilot,setAutopilot]=useState(false),[autoRender,setAutoRender]=useState(false),[visualReference,setVisualReference]=useState(false),[smartQuestions,setSmartQuestions]=useState(false);
  const [revision,setRevision]=useState(-1),[quality,setQuality]=useState(true),[voices,setVoices]=useState<any[]>([]),[clarification,setClarification]=useState('');
+ const [brands,setBrands]=useState<any[]>([]),[brandId,setBrandId]=useState('');
+ const palette=brandPalette(brands.find(b=>b.id===brandId));
  const memoryKey='manarah-v4-creative-preferences';
  const guard=useRef(false),conversation=useRef('');
  const key=JSON.stringify(p.project),valid=artifact?.key===key;
@@ -55,9 +57,12 @@ export default function ConversationalStudio(p:Props){
    }
    const actual=clarification?clarification+'\n'+request:request;setClarification('');
    const previous=conversation.current,format=inferFormat(actual)||preset;
+   const sound=inferSound(actual),nextMusic=sound.music??music,nextSfx=sound.sfx??sfx;
+   setMusic(nextMusic);setSfx(nextSfx);
    if(task==='idea')setPreset(format);
    const style=styleSummary(refs);
-   const brief=external?composeBrief(previous,actual,style,task==='motion'||task==='edit'?1500:8000):actual;
+   const inspiration=palette?[...style,{brandPalette:palette}]:style;
+   const brief=external?composeBrief(previous,actual,inspiration,task==='motion'||task==='edit'?1500:8000):actual;
    setText('');setMessages(v=>[...v,{role:'user',text:request}]);
    if(task==='idea'&&revision>=0&&valid&&artifact?.type==='production'){
     const target=artifact.plan.scenes[revision];
@@ -70,9 +75,13 @@ export default function ConversationalStudio(p:Props){
    if(task==='motion'){
     const target=replace?p.layer:undefined;
     if(replace&&(!target||target.engineMetadata?.templateId!=='original-scene-v1'||target.locked||p.project.tracks.some(t=>t.id===target.trackId&&t.locked))){say(tr('حدد طبقة موشن غير مقفلة.','Select an unlocked motion layer.'));return;}
-    const scene=await p.onRunJob(external?'original_motion_plan':'original_motion_starter',external?{brief:brief.slice(0,8000),provider,preset:p.project.preset,duration:seconds}:{title:actual.split('\n').pop()!.slice(0,80),points:actual.split('\n').slice(1,5),preset:p.project.preset,duration:seconds});
+    const oldScene=target?.engineMetadata?.editableProps?.scene;
+    const sceneSeconds=target?Math.max(seconds,target.duration):seconds;
+    if(sceneSeconds>20){say(tr('مدة المشهد أكبر من الحد المدعوم.','Scene exceeds supported duration.'));return;}
+    const motionBrief=oldScene&&external?composeBrief(JSON.stringify({previousDesign:oldScene}),actual,inspiration,1500):brief;
+    const scene=await p.onRunJob(external?'original_motion_plan':'original_motion_starter',external?{brief:motionBrief.slice(0,1500),provider,preset:p.project.preset,duration:sceneSeconds}:{title:actual.split('\n').pop()!.slice(0,80),points:actual.split('\n').slice(1,5),preset:p.project.preset,duration:sceneSeconds});
     if(!scene){say(tr('لم يكتمل التصميم.','Motion design failed.'));return;}
-    const rendered=await p.onRunJob('original_motion_render',{scene});
+    const rendered=await p.onRunJob('original_motion_render',{scene:applyMotionPalette(scene,palette)});
     if(!rendered?.media){say(tr('لم يكتمل الرندر.','Motion render failed.'));return;}
     setArtifact({type:'motion',result:rendered,key,replaceId:target?.id,at:target?.start??start});
     say(tr('الموشن جاهز للمعاينة. اكتب طلب تعديل أو أدرجه في التايم لاين.','Motion preview ready. Request a revision or insert it into the timeline.'));
@@ -94,7 +103,7 @@ export default function ConversationalStudio(p:Props){
     }
     setArtifact({type:'production',plan,key});
     say(tr('أعددت خطة من ','Prepared a plan with ')+plan.scenes.length+tr(' مشهد.',' scenes.'));
-    if(autopilot){const result=await p.onRunJob('pipeline_preflight',{plan,voice:raw?'':voice,qualityMode:quality?'local':'off',qualityCalls:0});setCheck(result||null);if(result?.ready){say(tr('فحص الجاهزية التلقائي ناجح؛ راجع الخطة واعتمد الرندر.','Automatic preflight passed; review the plan and approve rendering.'));if(autoRender)await renderPlan(plan);}else{say(tr('الإنتاج توقف عند متطلبات الجاهزية.','Autopilot paused at preflight requirements.'));}}
+    if(autopilot){const result=await p.onRunJob('pipeline_preflight',{plan,voice:raw?'':voice,qualityMode:quality?'local':'off',qualityCalls:0});setCheck(result||null);if(result?.ready){say(tr('فحص الجاهزية التلقائي ناجح؛ راجع الخطة واعتمد الرندر.','Automatic preflight passed; review the plan and approve rendering.'));if(autoRender)await renderPlan(plan,nextMusic,nextSfx);}else{say(tr('الإنتاج توقف عند متطلبات الجاهزية.','Autopilot paused at preflight requirements.'));}}
     else say(tr('راجع الخطة ثم افحص الجاهزية.','Review and run preflight.'));
    }
    conversation.current=external?composeBrief(previous,actual,[],6500):actual.slice(0,6500);
@@ -104,11 +113,11 @@ export default function ConversationalStudio(p:Props){
   if(!valid||artifact?.type!=='production')return;
   await serial(async()=>{const r=await p.onRunJob('pipeline_preflight',{plan:artifact.plan,voice:task==='idea'?voice:'',qualityMode:quality?'local':'off',qualityCalls:0});setCheck(r||null);if(r)say(r.ready?tr('الفحص ناجح؛ يمكنك بدء الإنتاج.','Preflight passed; ready to produce.'):tr('توجد متطلبات ناقصة؛ راجع القائمة.','Requirements missing; review the list.'));});
  }
- async function renderPlan(plan:any){
+ async function renderPlan(plan:any,useMusic=music,useSfx=sfx){
    if(!confirm(tr('اعتماد المشاهد والمصادر والتراخيص وبدء الرندر؟','Approve scenes, sources, licenses and start rendering?')))return;
-   if(((task==='idea'&&voice)||(paid&&(music||sfx)))&&!confirm(tr('قد تستهلك خدمات ElevenLabs رصيداً من حسابك. هل توافق؟','ElevenLabs may consume account credits. Approve?')))return;
+   if(((task==='idea'&&voice)||(paid&&(useMusic||useSfx)))&&!confirm(tr('قد تستهلك خدمات ElevenLabs رصيداً من حسابك. هل توافق؟','ElevenLabs may consume account credits. Approve?')))return;
    const output=await api.output('mp4');if(!output)return;
-   const r=await p.onRunJob('director_execute',{plan,output,voice:task==='idea'?voice:'',music,sfx,fullFrame:task==='idea',encoder:'libx264',performanceMode:'auto',qualityOptions:quality?{mode:'local',maxScenes:2,maxCalls:0,approved:true}:undefined,soundOptions:{mode:paid&&(music||sfx)?'compose':'local',approved:paid&&(music||sfx),maxEffects:6,musicVolume:.1,sfxVolume:.16}});
+   const r=await p.onRunJob('director_execute',{plan,output,voice:task==='idea'?voice:'',music:useMusic,sfx:useSfx,fullFrame:task==='idea',encoder:'libx264',performanceMode:'auto',qualityOptions:quality?{mode:'local',maxScenes:2,maxCalls:0,approved:true}:undefined,soundOptions:{mode:paid&&(useMusic||useSfx)?'compose':'local',approved:paid&&(useMusic||useSfx),maxEffects:6,musicVolume:.1,sfxVolume:.16}});
    if(!r?.project||!r?.media){say(tr('لم يكتمل الإنتاج؛ راجع تقرير الخطأ.','Production failed; check the error report.'));return;}
    p.onDirectorResult(r);clear();say(tr('اكتمل الرندر وأُضيف المشروع القابل للتحرير. راجع النتيجة في المعاينة.','Render complete; editable project loaded. Review the result in the monitor.'));
  }
@@ -129,7 +138,7 @@ export default function ConversationalStudio(p:Props){
   {(task==='raw'||task==='edit')&&<label className="check-row"><input type="checkbox" checked={therapy} disabled={busy} onChange={e=>{setTherapy(e.target.checked);clear();}}/>{tr('حماية التوقيت والخصوصية العلاجية','Protect therapeutic timing and privacy')}</label>}
   {task==='idea'&&<label>{tr('مقاس الفيديو','Video format')}<select value={preset} disabled={busy} onChange={e=>{setPreset(e.target.value);clear();}}>{['landscape','portrait','square','uhd','draft'].map(x=><option key={x}>{x}</option>)}</select></label>}
   {task==='motion'&&<><label>{tr('مدة المشهد بالثواني','Scene seconds')}<input type="number" min={2} max={20} value={seconds} disabled={busy} onChange={e=>{setSeconds(Math.max(2,Math.min(20,+e.target.value||2)));clear();}}/></label><label>{tr('موضع الإدراج','Timeline start')}<input type="number" min={0} step={.1} value={start} disabled={busy||replace} onChange={e=>{setStart(Math.max(0,+e.target.value||0));clear();}}/></label>{p.layer?.engineMetadata?.templateId==='original-scene-v1'&&<label><input type="checkbox" checked={replace} disabled={busy} onChange={e=>{setReplace(e.target.checked);clear();}}/>{tr('استبدال مشهد الموشن المحدد','Replace selected motion scene')}</label>}</>}
-  <details><summary>{tr('تفضيلاتي الإبداعية','Creative preferences')}</summary><small>{tr('يحفظ المقاس وخيارات الموسيقى والمؤثرات فقط على الجهاز؛ لا يحفظ المحادثة أو الملفات.','Stores only format, music and effects locally, not chats or files.')}</small><button disabled={busy} onClick={()=>{try{preferenceStore(localStorage,memoryKey,{preset,music,sfx});say(tr('حُفظت التفضيلات.','Preferences saved.'));}catch{say(tr('تعذر الحفظ.','Could not save preferences.'));}}}>{tr('حفظ تفضيلاتي','Save preferences')}</button><button disabled={busy} onClick={()=>{try{const v=preferenceStore(localStorage,memoryKey);if(v){setPreset(v.preset);setMusic(v.music);setSfx(v.sfx);clear();say(tr('استُعيدت التفضيلات.','Preferences restored.'));}}catch{say(tr('تعذر الاسترجاع.','Could not restore preferences.'));}}}>{tr('استرجاع','Restore')}</button><button disabled={busy} onClick={()=>{try{preferenceStore(localStorage,memoryKey,null);}catch{}say(tr('تم طلب مسح التفضيلات المحلية.','Local preferences cleared if storage is available.'));}}>{tr('مسح','Clear')}</button></details>
+  <details><summary>{tr('هوية بصرية وتفضيلاتي','Brand palette and preferences')}</summary><button disabled={busy} onClick={()=>void serial(async()=>{const rows=await p.onRunJob('brand_kit_list',{});if(Array.isArray(rows))setBrands(rows);})}>{tr('تحميل هويات المشاريع','Load brand kits')}</button><label>{tr('لوحة الألوان (الموشن والبرومبت الخارجي)','Palette (motion and external planning)')}<select disabled={busy} value={brandId} onChange={e=>{setBrandId(e.target.value);clear();}}><option value=''>{tr('بدون هوية محددة','No specific brand')}</option>{brands.filter(b=>brandPalette(b)).map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label><small>{tr('يحفظ المقاس وخيارات الموسيقى والمؤثرات فقط على الجهاز؛ لا يحفظ المحادثة أو الملفات.','Stores only format, music and effects locally, not chats or files.')}</small><button disabled={busy} onClick={()=>{try{preferenceStore(localStorage,memoryKey,{preset,music,sfx});say(tr('حُفظت التفضيلات.','Preferences saved.'));}catch{say(tr('تعذر الحفظ.','Could not save preferences.'));}}}>{tr('حفظ تفضيلاتي','Save preferences')}</button><button disabled={busy} onClick={()=>{try{const v=preferenceStore(localStorage,memoryKey);if(v){setPreset(v.preset);setMusic(v.music);setSfx(v.sfx);clear();say(tr('استُعيدت التفضيلات.','Preferences restored.'));}}catch{say(tr('تعذر الاسترجاع.','Could not restore preferences.'));}}}>{tr('استرجاع','Restore')}</button><button disabled={busy} onClick={()=>{try{preferenceStore(localStorage,memoryKey,null);}catch{}say(tr('تم طلب مسح التفضيلات المحلية.','Local preferences cleared if storage is available.'));}}>{tr('مسح','Clear')}</button></details>
   <div role="log" aria-live="polite" style={{maxHeight:300,overflowY:'auto'}}>
    {messages.length===0&&<p>{tr('مثال: اصنع ريلز تعليمي عن الفكرة التالية، بأسلوب سريع وهوية احترافية.','Example: create an educational reel about this idea, with fast pacing and professional design.')}</p>}
    {messages.map((m,i)=><div className="mini-card" key={i}><strong>{m.role==='user'?tr('أنت','You'):tr('الاستوديو','Studio')}</strong><p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{m.text}</p></div>)}
