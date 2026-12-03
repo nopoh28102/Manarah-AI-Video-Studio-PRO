@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import CreativeWorkspace from './CreativeWorkspace';
+import OriginalMotionWorkspace from './OriginalMotionWorkspace';
 import {
   Sparkles, Wand2, Play, Cpu, Sliders, ShieldCheck, Palette, Volume2,
   UserCircle2, Captions, Scissors, HardDrive, RefreshCw, CheckCircle2, AlertTriangle,
@@ -25,6 +26,7 @@ interface WorkspacePanelsProps {
   onDirectorResult: (r: any) => void;
   onCreativeApply: (project: ProjectV2) => void;
   onCreativeSeek: (time: number) => void;
+  onOriginalMotion: (r:any,start:number,replaceId?:string)=>void;
   onIngestAudio: (r: any) => void;
   onIngestVisuals: (r: any, fullFrame: boolean) => void;
   onSetMotionHtml: (html: string) => void;
@@ -328,6 +330,7 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
       </div>
 
       <div className="inspector-scroll">
+        {(p.mode==='ai'||p.mode==='motion') && <OriginalMotionWorkspace project={p.project} lang={p.lang} busy={p.busy} layer={layer} onRunJob={p.onRunJob} onInsert={p.onOriginalMotion}/>}
         {p.mode==='ai' && <CreativeWorkspace project={p.project} lang={p.lang} busy={p.busy} onRunJob={p.onRunJob} onApply={p.onCreativeApply} onSeek={p.onCreativeSeek}/> }
         {p.mode==='ai' && <div className="card-section">
           <div className="sec-title"><Sparkles size={15}/> {tr('المخرج التنفيذي الذكي','AI Executive Director')}</div>

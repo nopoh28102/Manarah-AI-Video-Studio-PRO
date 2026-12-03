@@ -70,9 +70,14 @@ from scientific_review import review as scientific_review, review_batch as scien
 from visual_stock import search as stock_search, download as stock_download
 from visual_explainer import plan_project as visual_plan, render_scenes as visual_render
 
-from creative_core import index_video,search_index,plan_edit,apply_edit,preferences
+from creative_core import index_video,search_index,plan_edit,apply_edit,preferences,clear_index
+from motion_compiler import starter as original_starter, plan as original_plan, render as original_render
 
 def execute(op,d):
+    if op=='original_motion_starter':return original_starter(d['title'],d.get('points',[]),d['preset'],d['duration'])
+    if op=='original_motion_plan':return original_plan(d['brief'],d['preset'],d['duration'],d.get('provider','local-deterministic'),d.get('model',''))
+    if op=='original_motion_render':return original_render(d['scene'],progress)
+    if op=='creative_index_clear':return clear_index()
     if op=='creative_index':return index_video(d['project'],d.get('model',''),d.get('therapy',True),progress)
     if op=='creative_search':return {'matches':search_index(d['index'],d['query'])}
     if op=='creative_plan':return plan_edit(d['project'],d['request'],d.get('provider','local-deterministic'),d.get('model',''),d.get('therapy',True),d.get('index'))

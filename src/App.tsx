@@ -371,6 +371,22 @@ export default function App() {
     message('Added ' + layers.length + ' editable timed visual overlays');
   }
 
+  function handleOriginalMotion(r:any,start:number,replaceId?:string){
+    if(!r?.media||!Number.isFinite(r.duration)||r.duration<=0)return;
+    if(replaceId){
+      const old=project.layers.find(l=>l.id===replaceId);
+      if(!old||old.locked||project.tracks.some(t=>t.id===old.trackId&&t.locked)||r.duration+.05<old.duration){message('Retake blocked: locked layer or rendered scene shorter than selected layer.');return;}
+      remember({...r.media,duration:r.duration});
+      patchProject({layers:project.layers.map(l=>l.id===replaceId?{...l,path:r.media.path,engineMetadata:r.engineMetadata}:l)});
+      message('Only selected motion scene replaced. Undo available.');return;
+    }
+    if(!project.clips.length){handleIngestRendered(r,'Original motion');return;}
+    if(start<0||start>=total-.1||project.tracks.some(t=>t.id==='trk-motion-1'&&t.locked)){message('Choose a valid timeline position and unlock the motion track.');return;}
+    remember({...r.media,duration:r.duration});
+    patchProject({layers:[...project.layers,{id:'original-'+crypto.randomUUID(),trackId:'trk-motion-1',kind:'motion',path:r.media.path,label:'Original motion',start,duration:Math.min(r.duration,total-start),x:0,y:0,width:1,opacity:1,engineMetadata:r.engineMetadata}]});
+    setSelectedLayer(project.layers.length);message('Original motion added; editable scene saved.');
+  }
+
   function handleIngestRendered(r: any, label?: string) {
     if (!r?.media || !r?.duration) return;
     remember({ ...r.media, duration: r.duration });
@@ -572,6 +588,7 @@ export default function App() {
                onDirectorResult={handleDirectorResult}
                onCreativeApply={next=>{commitProject(next);setSelectedClip(0);setSelectedLayer(-1);setPlaying(false);setPlayhead(0);setMonitorMode('live');message('Creative edit applied — Undo available');}}
                onCreativeSeek={time=>{setPlaying(false);setPlayhead(time);setMonitorMode('live');}}
+               onOriginalMotion={handleOriginalMotion}
                onIngestAudio={handleIngestAudio}
               onSetMotionHtml={(html) => { setMotionHtml(html); setMonitorMode('motion'); }}
               onLoadProject={(pr, nm) => { setProject(pr); if (nm) setProjectName(nm); }}

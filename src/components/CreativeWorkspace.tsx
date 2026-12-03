@@ -6,6 +6,7 @@ export default function CreativeWorkspace(p:Props){
  const [request,setRequest]=useState(''),[provider,setProvider]=useState('local-deterministic'),[model,setModel]=useState('');
  const [therapy,setTherapy]=useState(true),[index,setIndex]=useState<any>(null),[indexKey,setIndexKey]=useState('');
  const [query,setQuery]=useState(''),[matches,setMatches]=useState<any[]>([]),[plan,setPlan]=useState<any>(null),[planKey,setPlanKey]=useState('');
+ const [vision,setVision]=useState('');
  const [profile,setProfile]=useState<any>(null);
  const key=JSON.stringify(p.project);
  const current=indexKey===key?index:null;
@@ -17,11 +18,13 @@ export default function CreativeWorkspace(p:Props){
  <label>{tr('المحرك','Provider')}<select disabled={p.busy} value={provider} onChange={e=>{setProvider(e.target.value);reset();}}><option value="local-deterministic">{tr('قواعد محلية','Offline commands')}</option><option value="ollama">Ollama</option><option value="codex">Codex</option><option value="claude">Claude</option><option value="antigravity">Antigravity</option></select></label>
  {provider==='ollama'&&<input value={model} disabled={p.busy} onChange={e=>{setModel(e.target.value);reset();}} placeholder="Local Ollama model"/>}
  <label className="check-row"><input type="checkbox" checked={therapy} disabled={p.busy} onChange={e=>{setTherapy(e.target.checked);reset();setIndex(null);}}/>{tr('حماية التوقيت العلاجي','Protect therapeutic timing')}</label>
- <button disabled={p.busy||!p.project.clips.length} onClick={()=>{setMatches([]);void p.onRunJob('creative_index',{project:p.project,therapy},(r:any)=>{setIndex(r);setIndexKey(key);});}}>{tr('فهرسة الفيديو محلياً','Index video locally')}</button>
+ <input value={vision} disabled={p.busy} onChange={e=>{setVision(e.target.value);setIndex(null);setMatches([]);}} placeholder={tr('نموذج رؤية Ollama محلي اختياري','Optional local Ollama vision model')}/>
+ <button disabled={p.busy||!p.project.clips.length} onClick={()=>{setMatches([]);void p.onRunJob('creative_index',{project:p.project,therapy,model:vision},(r:any)=>{setIndex(r);setIndexKey(key);});}}>{tr('فهرسة الفيديو محلياً','Index video locally')}</button>
  {current&&<><small>{current.entries.length} {tr('عنصر زمني (لقطات، صمت، ترجمة)','temporal entries (shots, silence, captions)')}</small>
  <input value={query} onChange={e=>setQuery(e.target.value)} placeholder={tr('ابحث في محتوى الفيديو','Search video content')}/>
  <button disabled={p.busy||!query.trim()} onClick={()=>void p.onRunJob('creative_search',{index:current,query},(r:any)=>setMatches(r.matches))}>{tr('بحث','Search')}</button>
  {matches.map((r,i)=><button key={i} disabled={p.busy} onClick={()=>p.onSeek(r.start)}>{r.start.toFixed(1)}s · {r.kind} · {r.text}</button>)}</>}
+ <button disabled={p.busy} onClick={()=>{if(confirm('Clear all local temporal index caches including caption excerpts?'))void p.onRunJob('creative_index_clear',{},()=>{setIndex(null);setMatches([]);});}}>{tr('مسح فهرس الفيديو المحلي','Clear local video index')}</button>
  {index&&!current&&<small>{tr('تغير المشروع؛ أعد الفهرسة','Project changed; rebuild index')}</small>}
  <textarea value={request} maxLength={1500} disabled={p.busy} onChange={e=>{setRequest(e.target.value);reset();}} placeholder={tr('مثال: اجعل الألوان سينمائية، عمودي، مستوى الموسيقى 10%، قسم 12.5','e.g. cinematic, vertical, music gain 10%, split 12.5')}/>
  {provider!=='local-deterministic'&&provider!=='ollama'&&<small>{tr('يُرسل الطلب ومقتطفات مطابقة فقط إلى المحرك المختار؛ لا تستخدم بيانات حساسة.','Sends request and matching excerpts to selected provider; no sensitive data.')}</small>}
