@@ -357,7 +357,7 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
         selected_character=s.get('cast') or character or {}
         if not isinstance(selected_character,dict):raise ValueError('Invalid cast selection')
         scene_voice=s.get('voiceId') or (selected_character.get('voiceProfile') if s.get('route') in ('character-2d','musetalk') else '') or voice
-        if scene_voice and not re.fullmatch(r'[A-Za-z0-9_-]{1,80}',scene_voice):raise ValueError('Invalid voice ID')
+        if scene_voice and not s.get('audio') and not re.fullmatch(r'[A-Za-z0-9_-]{1,80}',scene_voice):raise ValueError('Invalid voice ID')
         if plan['mode']=='idea' and s.get('audio'):
             audio=Path(s['audio']).resolve(strict=True)
             info=probe(audio)

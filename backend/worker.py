@@ -132,7 +132,11 @@ def execute(op,d):
         import uuid
         stage=motion_workspace_root()/('voice-design-'+uuid.uuid4().hex);stage.mkdir(parents=True)
         return sd.design_voice(d['description'],d['previewText'],stage,d.get('approved',False))
-    if op=='director_execute':return director_execute(d['plan'],d['output'],d.get('voice',''),bool(d.get('music')),bool(d.get('sfx')),bool(d.get('fullFrame')),d.get('encoder','libx264'),bool(d.get('science')),d.get('scienceProvider','local-deterministic'),progress,d.get('creativeModel',''),d.get('character'),d.get('soundOptions'),d.get('executionOptions'),d.get('qualityOptions'))
+    if op=='director_execute':
+        from pipeline_preflight import inspect
+        check=inspect(d['plan'],d.get('voice',''),d.get('character'),bool(d.get('executionOptions')),(d.get('qualityOptions') or {}).get('mode','off'),(d.get('qualityOptions') or {}).get('maxCalls',0))
+        if not check['ready']:raise ValueError('Production preflight failed: '+'; '.join(check['issues']+[f"Scene {s['scene']}: "+', '.join(s['errors']) for s in check['scenes'] if s['errors']))
+        return director_execute(d['plan'],d['output'],d.get('voice',''),bool(d.get('music')),bool(d.get('sfx')),bool(d.get('fullFrame')),d.get('encoder','libx264'),bool(d.get('science')),d.get('scienceProvider','local-deterministic'),progress,d.get('creativeModel',''),d.get('character'),d.get('soundOptions'),d.get('executionOptions'),d.get('qualityOptions'))
     if op=='commercial_stock_status':return commercial_stock_status()
     if op=='commercial_stock_search':return commercial_stock_search(d['provider'],d['kind'],d['query'])
     if op=='commercial_stock_import':return commercial_stock_import(d['provider'],d['kind'],d['query'],d['pageId'],d['start'],d['total'],progress)
