@@ -75,6 +75,12 @@ from motion_compiler import starter as original_starter, plan as original_plan, 
 from creative_preview import preview as creative_preview
 
 def execute(op,d):
+    if op=='conversational_reference':
+        from conversational_director import reference
+        return reference(d['path'],d.get('visual',False),d.get('approved',False))
+    if op=='conversational_clarify':
+        from conversational_director import clarify
+        return clarify(d['brief'],d['provider'],d['task'],d.get('approved',False))
     if op=='pipeline_preflight':
         from pipeline_preflight import inspect
         return inspect(d['plan'],d.get('voice',''),d.get('character'),d.get('autoDesign',False),d.get('qualityMode','off'),d.get('qualityCalls',0))
