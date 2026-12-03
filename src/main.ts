@@ -687,6 +687,37 @@ if (process.argv.includes('--media-smoke-test')) {
   if (dir && path.isAbsolute(dir)) app.setPath('userData', dir);
 }
 
+async function timelineSmoke(w: BrowserWindow) {
+  const wc=w.webContents;
+  const measure=()=>wc.executeJavaScript(`(()=>{const s=document.querySelector('.tracks-scroll'),r=document.querySelector('.time-ruler'),c=document.querySelector('.tracks-canvas'),h=document.querySelector('.playhead-line');if(!s||!r||!c||!h)return null;const b=s.getBoundingClientRect(),rb=r.getBoundingClientRect(),hb=h.getBoundingClientRect();const ticks=[...r.querySelectorAll('.ruler-tick')].map(t=>parseFloat(t.style.left));return {left:b.left,top:rb.top,w:s.clientWidth,h:s.clientHeight,scale:Number(c.dataset.scale),duration:Number(c.dataset.duration),width:c.offsetWidth,scroll:s.scrollLeft,head:hb.left,spacing:ticks.slice(1).map((x,i)=>x-ticks[i]),last:ticks.at(-1),time:document.querySelector('[data-testid="timeline-time"]').textContent};})()`);
+  const settle=()=>new Promise<void>(r=>setTimeout(r,140));
+  w.show();w.focus();await settle();
+  const base=await measure();
+  if(!base||base.duration!==0||base.w<200||base.width<base.w||base.last/base.scale<45||base.spacing.some((n:number)=>n<84))throw Error('Empty timeline ruler regression '+JSON.stringify(base));
+  const y=Math.round(base.top+10),x1=Math.round(base.left+base.w*.20),x2=Math.round(base.left+base.w*.65);
+  const event=(type:'mouseDown'|'mouseMove'|'mouseUp',x:number,y:number)=>wc.sendInputEvent({type,x,y,button:'left',clickCount:type==='mouseMove'?0:1});
+  event('mouseMove',x1,y);event('mouseDown',x1,y);await settle();
+  event('mouseMove',x2,y);await settle();
+  const during=await measure();
+  if(!during||Math.abs(during.head-x2)>4||during.time===base.time)throw Error('Playhead drag failed before release '+JSON.stringify(during));
+  event('mouseUp',x2,y);await settle();
+  const end=await measure();
+  if(!end||Math.abs(end.head-x2)>4)throw Error('Ruler scrub release mismatch');
+  // Drag the actual vertical line across its lane, not only click the ruler.
+  const ly=Math.round(base.top+44),x3=Math.round(base.left+base.w*.4);
+  event('mouseMove',Math.round(end.head),ly);event('mouseDown',Math.round(end.head),ly);await settle();
+  event('mouseMove',x3,ly);await settle();event('mouseUp',x3,ly);await settle();
+  const line=await measure();
+  if(!line||Math.abs(line.head-x3)>5)throw Error('Playhead handle drag mismatch '+JSON.stringify(line));
+  await wc.executeJavaScript('document.querySelector(".tl-zoom button[title=\\"Zoom in\\"]").click()');await settle();
+  const zoomed=await measure();
+  if(!zoomed||zoomed.scale<=base.scale||zoomed.spacing.some((n:number)=>n<84))throw Error('Zoom ruler regression');
+  await wc.executeJavaScript('document.querySelector(".tl-zoom button[title=\\"Fit timeline\\"]").click()');await settle();
+  const fitted=await measure();
+  if(!fitted||Math.abs(fitted.scale-base.scale)>.1||fitted.scroll>1)throw Error('Fit timeline regression');
+  console.log('TIMELINE POINTER SMOKE PASSED');
+}
+
 async function mediaSmoke(w: BrowserWindow) {
   const source = process.env.MANARAH_SMOKE_INPUT;
   const output = process.env.MANARAH_SMOKE_OUTPUT;
@@ -778,6 +809,7 @@ app.whenReady().then(async () => {
         if (!layout.dock || layout.modes < 11 || layout.screen < layout.viewport * 0.25) {
           throw Error('Dock layout smoke failed ' + JSON.stringify(layout));
         }
+        await timelineSmoke(w);
         if (process.argv.includes('--media-smoke-test')) await mediaSmoke(w);
         app.exit(0);
       } catch (e) {

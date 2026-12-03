@@ -127,10 +127,9 @@ export default function ProMonitor(p: ProMonitorProps) {
     const speed = (activeClip?.speed || 1) * shuttleRate;
     v.playbackRate = Math.max(0.25, Math.min(4, speed));
     if (p.monitorMode === 'live' && located && v.readyState > 0) {
-      const tolerance=p.playing?.22:1/(fps*2);
-      if (!v.seeking&&Math.abs(v.currentTime-located.sourceTime)>tolerance) {
-        v.currentTime=located.sourceTime;
-      }
+      const tolerance=p.playing ? .22 : 1/(fps*2);
+      const target=Math.max(0,Math.min(located.sourceTime,Math.max(0,v.duration-.001)));
+      if (Number.isFinite(target)&&!v.seeking&&Math.abs(v.currentTime-target)>tolerance) v.currentTime=target;
     }
   }, [p.playhead, located?.index, p.monitorMode, shuttleRate, activeClip?.speed,p.playing,fps,videoSrcUrl]);
 
@@ -275,7 +274,7 @@ export default function ProMonitor(p: ProMonitorProps) {
                   if (p.playing) void videoRef.current.play().catch(() => p.onPlayingChange(false));
                 }
               }}
-              onSeeked={()=>{const v=videoRef.current;const target=desiredSeek.current;if(v&&target!==null&&!v.seeking&&Math.abs(v.currentTime-target)>1/(fps*2))v.currentTime=Math.min(target,Math.max(0,v.duration-.001));}}
+              onSeeked={()=>{const v=videoRef.current;const desired=desiredSeek.current;if(!v||desired===null||v.seeking)return;const target=Math.max(0,Math.min(desired,Math.max(0,v.duration-.001)));if(Number.isFinite(target)&&Math.abs(v.currentTime-target)>1/(fps*2))v.currentTime=target;}}
               onTimeUpdate={handleTimeUpdate}
               onEnded={handleTimeUpdate}
             />

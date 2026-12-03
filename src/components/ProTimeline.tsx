@@ -79,7 +79,7 @@ export default function ProTimeline(p: ProTimelineProps) {
     if(headRef.current)headRef.current.style.transform='translate3d('+x+'px,0,0)';
     if(capRef.current)capRef.current.style.transform='translate3d('+x+'px,0,0)';
   }
-  useLayoutEffect(()=>{if(!drag.current)positionHead(p.playhead);},[p.playhead,pxPerSec]);
+  useLayoutEffect(()=>{if(!drag.current){const time=Math.max(0,Math.min(g.seekLimit,p.playhead));positionHead(time);if(time!==p.playhead)latest.current.onPlayheadChange(time);}},[p.playhead,pxPerSec,g.seekLimit]);
   function syncScroll(){
     const el=tracksRef.current;if(!el)return;
     setScrollX(el.scrollLeft);
@@ -140,8 +140,116 @@ export default function ProTimeline(p: ProTimelineProps) {
     p.onMoveLayer(idx, Math.max(0, Math.min(total - layer.duration, next)));
   }
 
-  const orderedTracks = [...p.project.tracks].sort((a, b) => a.order - b.order);
+  const orderedTracks = useMemo(()=>[...p.project.tracks].sort((a,b)=>a.order-b.order),[p.project.tracks]);
   const activeLayer: Layer | undefined = p.project.layers[p.selectedLayer];
+  // Clip thumbnails, waveform bars and keyframes do not rebuild during scrubbing.
+  const lanes=useMemo(()=>orderedTracks.map((trk) => {
+              if (trk.kind === 'video') {
+                return (
+                  <div key={trk.id} className={'track-lane lane-video ' + (trk.locked ? 'locked' : '')}>
+                    {p.project.clips.map((c, idx) => {
+                      const left = spans[idx].start * pxPerSec;
+                      const width = Math.max(1, effectiveClipDuration(c) * pxPerSec);
+                      const asset = p.assets[c.path];
+                      const isMotionLinked = c.engineMetadata?.engine === 'hyperframes' && c.engineMetadata.projectPath;
+                      return (
+                        <div
+                          key={c.id || idx}
+                          className={'clip-block ' + (p.selectedClip === idx && p.selectedLayer < 0 ? 'selected' : '')}
+                          style={{ left, width }}
+                          onClick={() => {
+                            latest.current.onSelectClip(idx);
+                            latest.current.onSelectLayer(-1);
+                            latest.current.onPlayheadChange(spans[idx].start);
+                          }}
+                        >
+                          {asset?.thumbnails && asset.thumbnails.length > 0 && (
+                            <div className="clip-thumbs">
+                              {asset.thumbnails.map((th, ti) => (
+                                <img key={ti} src={th.dataUrl} alt="" />
+                              ))}
+                            </div>
+                          )}
+                          <WaveformBars peaks={asset?.waveform} />
+                          <div className="clip-meta">
+                            <span className="clip-name">{c.label || asset?.name || c.path.split(/[\\/]/).pop()}</span>
+                            <span className="clip-badges">
+                              {c.speed && c.speed !== 1 ? `${c.speed}x ` : ''}
+                              {c.reverse ? 'REV ' : ''}
+                              {c.transitionIn?.type && c.transitionIn.type !== 'none' ? `✦${c.transitionIn.type} ` : ''}
+                              {effectiveClipDuration(c).toFixed(1)}s
+                            </span>
+                            {isMotionLinked && (
+                              <button
+                                className="reedit-chip"
+                                title="Re-open editable HyperFrames project"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  latest.current.onOpenEditableMotion(c.engineMetadata!.projectPath!);
+                                }}
+                              >
+                                <Sparkles size={10} /> Edit
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              }
+
+              // Filter layers mapped to this track kind
+              const laneLayers = p.project.layers
+                .map((l, idx) => ({ l, idx }))
+                .filter(({ l }) => {
+                  if (l.trackId) return l.trackId === trk.id;
+                  if (trk.kind === 'audio') return l.kind === 'audio';
+                  if (trk.kind === 'text') return l.kind === 'text';
+                  if (trk.kind === 'character') return l.kind === 'character';
+                  if (trk.kind === 'adjustment') return l.kind === 'adjustment' || l.kind === 'effect';
+                  if (trk.kind === 'motion') return ['overlay', 'image', 'motion'].includes(l.kind);
+                  return false;
+                });
+
+              return (
+                <div key={trk.id} className={'track-lane lane-' + trk.kind + (trk.locked ? ' locked' : '')}>
+                  {trk.kind === 'subtitle' && p.project.subtitles && (
+                    <div className="sub-track-bar" style={{ left: 0, width: Math.max(1, total * pxPerSec) }}>
+                      SRT: {p.project.subtitles.split(/[\\/]/).pop()}
+                    </div>
+                  )}
+                  {laneLayers.map(({ l, idx }) => {
+                    const left = l.start * pxPerSec;
+                    const width = Math.max(1, l.duration * pxPerSec);
+                    const asset = l.path ? p.assets[l.path] : undefined;
+                    return (
+                      <div
+                        key={l.id || idx}
+                        draggable={!trk.locked && !p.busy}
+                        onDragStart={(e) => e.dataTransfer.setData('application/x-manarah-layer', String(idx))}
+                        className={'layer-block kind-' + l.kind + (p.selectedLayer === idx ? ' selected' : '')}
+                        style={{ left, width }}
+                        onClick={() => latest.current.onSelectLayer(idx)}
+                      >
+                        {l.kind === 'audio' && <WaveformBars peaks={asset?.waveform} />}
+                        <span className="layer-label">
+                          {l.kind === 'text' ? `T: ${l.text?.slice(0, 26)}` : l.label || l.path?.split(/[\\/]/).pop() || l.kind}
+                        </span>
+                        {(l.keyframes || []).map((kf, ki) => (
+                          <span
+                            key={ki}
+                            className="kf-diamond"
+                            style={{ left: `${(kf.time / Math.max(0.1, l.duration)) * 100}%` }}
+                            title={`KF ${kf.property}=${kf.value} @ ${kf.time}s (${kf.easing})`}
+                          />
+                        ))}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            }),[orderedTracks,p.project.clips,p.project.layers,p.project.subtitles,p.assets,p.selectedClip,p.selectedLayer,p.busy,spans,pxPerSec,total]);
 
 
   return (
@@ -213,113 +321,7 @@ export default function ProTimeline(p: ProTimelineProps) {
               <div ref={capRef} className="playhead-ruler-marker"><div className="playhead-cap"/></div>
             </div>
             <div ref={headRef} className="playhead-line" {...scrubHandlers} aria-label="Drag playhead"/>
-            {orderedTracks.map((trk) => {
-              if (trk.kind === 'video') {
-                return (
-                  <div key={trk.id} className={'track-lane lane-video ' + (trk.locked ? 'locked' : '')}>
-                    {p.project.clips.map((c, idx) => {
-                      const left = spans[idx].start * pxPerSec;
-                      const width = Math.max(1, effectiveClipDuration(c) * pxPerSec);
-                      const asset = p.assets[c.path];
-                      const isMotionLinked = c.engineMetadata?.engine === 'hyperframes' && c.engineMetadata.projectPath;
-                      return (
-                        <div
-                          key={c.id || idx}
-                          className={'clip-block ' + (p.selectedClip === idx && p.selectedLayer < 0 ? 'selected' : '')}
-                          style={{ left, width }}
-                          onClick={() => {
-                            p.onSelectClip(idx);
-                            p.onSelectLayer(-1);
-                            p.onPlayheadChange(spans[idx].start);
-                          }}
-                        >
-                          {asset?.thumbnails && asset.thumbnails.length > 0 && (
-                            <div className="clip-thumbs">
-                              {asset.thumbnails.map((th, ti) => (
-                                <img key={ti} src={th.dataUrl} alt="" />
-                              ))}
-                            </div>
-                          )}
-                          <WaveformBars peaks={asset?.waveform} />
-                          <div className="clip-meta">
-                            <span className="clip-name">{c.label || asset?.name || c.path.split(/[\\/]/).pop()}</span>
-                            <span className="clip-badges">
-                              {c.speed && c.speed !== 1 ? `${c.speed}x ` : ''}
-                              {c.reverse ? 'REV ' : ''}
-                              {c.transitionIn?.type && c.transitionIn.type !== 'none' ? `✦${c.transitionIn.type} ` : ''}
-                              {effectiveClipDuration(c).toFixed(1)}s
-                            </span>
-                            {isMotionLinked && (
-                              <button
-                                className="reedit-chip"
-                                title="Re-open editable HyperFrames project"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  p.onOpenEditableMotion(c.engineMetadata!.projectPath!);
-                                }}
-                              >
-                                <Sparkles size={10} /> Edit
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                );
-              }
-
-              // Filter layers mapped to this track kind
-              const laneLayers = p.project.layers
-                .map((l, idx) => ({ l, idx }))
-                .filter(({ l }) => {
-                  if (l.trackId) return l.trackId === trk.id;
-                  if (trk.kind === 'audio') return l.kind === 'audio';
-                  if (trk.kind === 'text') return l.kind === 'text';
-                  if (trk.kind === 'character') return l.kind === 'character';
-                  if (trk.kind === 'adjustment') return l.kind === 'adjustment' || l.kind === 'effect';
-                  if (trk.kind === 'motion') return ['overlay', 'image', 'motion'].includes(l.kind);
-                  return false;
-                });
-
-              return (
-                <div key={trk.id} className={'track-lane lane-' + trk.kind + (trk.locked ? ' locked' : '')}>
-                  {trk.kind === 'subtitle' && p.project.subtitles && (
-                    <div className="sub-track-bar" style={{ left: 0, width: Math.max(1, total * pxPerSec) }}>
-                      SRT: {p.project.subtitles.split(/[\\/]/).pop()}
-                    </div>
-                  )}
-                  {laneLayers.map(({ l, idx }) => {
-                    const left = l.start * pxPerSec;
-                    const width = Math.max(1, l.duration * pxPerSec);
-                    const asset = l.path ? p.assets[l.path] : undefined;
-                    return (
-                      <div
-                        key={l.id || idx}
-                        draggable={!trk.locked && !p.busy}
-                        onDragStart={(e) => e.dataTransfer.setData('application/x-manarah-layer', String(idx))}
-                        className={'layer-block kind-' + l.kind + (p.selectedLayer === idx ? ' selected' : '')}
-                        style={{ left, width }}
-                        onClick={() => p.onSelectLayer(idx)}
-                      >
-                        {l.kind === 'audio' && <WaveformBars peaks={asset?.waveform} />}
-                        <span className="layer-label">
-                          {l.kind === 'text' ? `T: ${l.text?.slice(0, 26)}` : l.label || l.path?.split(/[\\/]/).pop() || l.kind}
-                        </span>
-                        {(l.keyframes || []).map((kf, ki) => (
-                          <span
-                            key={ki}
-                            className="kf-diamond"
-                            style={{ left: `${(kf.time / Math.max(0.1, l.duration)) * 100}%` }}
-                            title={`KF ${kf.property}=${kf.value} @ ${kf.time}s (${kf.easing})`}
-                          />
-                        ))}
-                      </div>
-                    );
-                  })}
-                </div>
-              );
-            })}
+            {lanes}
           </div>
         </div>
       </div>
