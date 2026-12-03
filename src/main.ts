@@ -84,7 +84,7 @@ const operations = new Set([
   'motion_templates', 'hf_create', 'hf_list', 'hf_load', 'hf_update', 'hf_render', 'hf_ai_generate',
   'remotion_inspect', 'remotion_props_render',
   'provider_caps', 'agents_12_run', 'agents_sessions', 'one_prompt_produce',
-  'semantic_pro', 'style_analyze', 'style_list', 'brand_kit_list', 'brand_kit_save', 'shorts_export_pro',
+  'semantic_pro', 'style_analyze', 'conversational_reference', 'conversational_clarify', 'style_list', 'brand_kit_list', 'brand_kit_save', 'shorts_export_pro',
   'hardware_profile', 'engine_manager', 'engine_custom_path', 'vmaf_measure',
   'audio_master_pro', 'self_improve_quality', 'vfx_pro',
   'character_pro_save', 'character_pro_list', 'character_animate_pro',
