@@ -7,7 +7,7 @@ type Message={role:'user'|'studio';text:string};
 type Reference={name:string;profile:any};
 const MAX_REFS=3;
 function styleSummary(refs:Reference[]){
- return refs.map(({profile:p},i)=>({reference:i+1,pacing:p.pacingClass,averageShotSeconds:p.averageShotLengthSec,cutCadence:p.cutCadencePerMin,transition:p.recommendedTransition,visual:p.visualProfile,grade:p.recommendedColorGrade})); 
+ return refs.map(({profile:p},i)=>({reference:i+1,pacing:p.pacingClass,averageShotSeconds:p.averageShotLengthSec,cutCadence:p.cutCadencePerMin,transition:p.recommendedTransition,visual:p.visualProfile,observations:p.observations?.map((x:any)=>({time:x.time,description:String(x.description).slice(0,180)})),grade:p.recommendedColorGrade})); 
 }
 export default function ConversationalStudio(p:Props){
  const tr=(ar:string,en:string)=>p.lang==='ar'?ar:en;
@@ -18,7 +18,7 @@ export default function ConversationalStudio(p:Props){
  const [preset,setPreset]=useState(p.project.preset),[seconds,setSeconds]=useState(6),[start,setStart]=useState(0);
  const [therapy,setTherapy]=useState(true),[music,setMusic]=useState(false),[sfx,setSfx]=useState(false),[voice,setVoice]=useState(''),[paid,setPaid]=useState(false);
  const [replace,setReplace]=useState(false),[working,setWorking]=useState(false);
- const [autopilot,setAutopilot]=useState(false);
+ const [autopilot,setAutopilot]=useState(false),[autoRender,setAutoRender]=useState(false),[visualReference,setVisualReference]=useState(false),[smartQuestions,setSmartQuestions]=useState(false);
  const [revision,setRevision]=useState(-1),[quality,setQuality]=useState(true),[voices,setVoices]=useState<any[]>([]),[clarification,setClarification]=useState('');
  const memoryKey='manarah-v4-creative-preferences';
  const guard=useRef(false),conversation=useRef('');
@@ -33,10 +33,11 @@ export default function ConversationalStudio(p:Props){
  }
  async function addReference(){
   await serial(async()=>{const picked=await api.pick('video');const file=picked?.[0];if(!file)return;
-   const profile=await p.onRunJob('style_analyze',{path:file.path,save:false});
+   const visual=visualReference&&confirm(tr('أوافق على إرسال أربع لقطات من الفيديو المرجعي العام إلى Codex.','I approve sending four sampled frames from this public reference to Codex.'));
+   const profile=await p.onRunJob('conversational_reference',{path:file.path,visual,approved:visual});
    if(!profile){say(tr('تعذر تحليل المرجع.','Reference analysis failed.'));return;}
    setRefs(v=>[...v,{name:file.name||file.path.split(/[\\/]/).pop(),profile}].slice(0,MAX_REFS));clear();
-   say(tr('حللت إيقاع القطع والألوان والصوت محلياً. لن أستخدم لقطات المرجع نفسها.','Measured editing pace, color and audio locally. Reference footage will not be reused.'));
+   say(visual?tr('تم تحليل القياسات المحلية وأربع لقطات بصرياً.','Local metrics and four visual samples analyzed.'):tr('حللت إيقاع القطع والألوان والصوت محلياً. لن أستخدم لقطات المرجع نفسها.','Measured editing pace, color and audio locally. Reference footage will not be reused.'));
   });
  }
  async function submit(){
@@ -47,6 +48,11 @@ export default function ConversationalStudio(p:Props){
    if(external&&(task==='raw'||task==='edit')&&therapy){say(tr('للحفاظ على الخصوصية العلاجية، اختر المحرك المحلي.','For patient privacy, select the local provider.'));return;}
    if(external&&!confirm(tr('إرسال وصف العمل العام وقياسات المراجع ومقتطفات النص عند المونتاج إلى حساب الذكاء الاصطناعي؟ لا ترسل معلومات خاصة أو علاجية.','Send public brief, reference metrics and matching video transcript excerpts (for editing) to the selected AI account? Do not include private or patient information.')))return;
    if((task==='raw'||task==='edit')&&!p.project.clips.length){say(tr('أضف فيديو إلى التايم لاين أولاً.','Import video into the timeline first.'));return;}
+   if(smartQuestions&&external&&!clarification&&!conversation.current&&revision<0){
+    const result=await p.onRunJob('conversational_clarify',{brief:request,provider:provider==='collaborative'?'codex':provider,task,approved:true});
+    if(!result){say(tr('تعذر الاستفسار الذكي؛ أعد المحاولة أو أوقفه.','AI clarification failed; retry or disable it.'));return;}
+    if(result.question){setClarification(request);setMessages(v=>[...v,{role:'user',text:request}]);setText('');say(result.question);return;}
+   }
    const actual=clarification?clarification+'\n'+request:request;setClarification('');
    const previous=conversation.current,format=inferFormat(actual)||preset;
    if(task==='idea')setPreset(format);
@@ -64,7 +70,7 @@ export default function ConversationalStudio(p:Props){
    if(task==='motion'){
     const target=replace?p.layer:undefined;
     if(replace&&(!target||target.engineMetadata?.templateId!=='original-scene-v1'||target.locked||p.project.tracks.some(t=>t.id===target.trackId&&t.locked))){say(tr('حدد طبقة موشن غير مقفلة.','Select an unlocked motion layer.'));return;}
-    const scene=await p.onRunJob(external?'original_motion_plan':'original_motion_starter',external?{brief:brief.slice(0,8000),provider,preset:p.project.preset,duration:seconds}:{title:request.slice(0,80),points:request.split('\n').slice(1,5),preset:p.project.preset,duration:seconds});
+    const scene=await p.onRunJob(external?'original_motion_plan':'original_motion_starter',external?{brief:brief.slice(0,8000),provider,preset:p.project.preset,duration:seconds}:{title:actual.split('\n').pop()!.slice(0,80),points:actual.split('\n').slice(1,5),preset:p.project.preset,duration:seconds});
     if(!scene){say(tr('لم يكتمل التصميم.','Motion design failed.'));return;}
     const rendered=await p.onRunJob('original_motion_render',{scene});
     if(!rendered?.media){say(tr('لم يكتمل الرندر.','Motion render failed.'));return;}
@@ -88,7 +94,7 @@ export default function ConversationalStudio(p:Props){
     }
     setArtifact({type:'production',plan,key});
     say(tr('أعددت خطة من ','Prepared a plan with ')+plan.scenes.length+tr(' مشهد.',' scenes.'));
-    if(autopilot){const result=await p.onRunJob('pipeline_preflight',{plan,voice:raw?'':voice,qualityMode:quality?'local':'off',qualityCalls:0});setCheck(result||null);if(result?.ready){say(tr('فحص الجاهزية التلقائي ناجح؛ راجع الخطة واعتمد الرندر.','Automatic preflight passed; review the plan and approve rendering.'));}else{say(tr('الإنتاج توقف عند متطلبات الجاهزية.','Autopilot paused at preflight requirements.'));}}
+    if(autopilot){const result=await p.onRunJob('pipeline_preflight',{plan,voice:raw?'':voice,qualityMode:quality?'local':'off',qualityCalls:0});setCheck(result||null);if(result?.ready){say(tr('فحص الجاهزية التلقائي ناجح؛ راجع الخطة واعتمد الرندر.','Automatic preflight passed; review the plan and approve rendering.'));if(autoRender)await renderPlan(plan);}else{say(tr('الإنتاج توقف عند متطلبات الجاهزية.','Autopilot paused at preflight requirements.'));}}
     else say(tr('راجع الخطة ثم افحص الجاهزية.','Review and run preflight.'));
    }
    conversation.current=external?composeBrief(previous,actual,[],6500):actual.slice(0,6500);
@@ -98,17 +104,15 @@ export default function ConversationalStudio(p:Props){
   if(!valid||artifact?.type!=='production')return;
   await serial(async()=>{const r=await p.onRunJob('pipeline_preflight',{plan:artifact.plan,voice:task==='idea'?voice:'',qualityMode:quality?'local':'off',qualityCalls:0});setCheck(r||null);if(r)say(r.ready?tr('الفحص ناجح؛ يمكنك بدء الإنتاج.','Preflight passed; ready to produce.'):tr('توجد متطلبات ناقصة؛ راجع القائمة.','Requirements missing; review the list.'));});
  }
- async function execute(){
-  if(!valid||!check?.ready||artifact?.type!=='production')return;
-  await serial(async()=>{
+ async function renderPlan(plan:any){
    if(!confirm(tr('اعتماد المشاهد والمصادر والتراخيص وبدء الرندر؟','Approve scenes, sources, licenses and start rendering?')))return;
    if(((task==='idea'&&voice)||(paid&&(music||sfx)))&&!confirm(tr('قد تستهلك خدمات ElevenLabs رصيداً من حسابك. هل توافق؟','ElevenLabs may consume account credits. Approve?')))return;
    const output=await api.output('mp4');if(!output)return;
-   const r=await p.onRunJob('director_execute',{plan:artifact.plan,output,voice:task==='idea'?voice:'',music,sfx,fullFrame:task==='idea',encoder:'libx264',performanceMode:'auto',qualityOptions:quality?{mode:'local',maxScenes:2,maxCalls:0,approved:true}:undefined,soundOptions:{mode:paid&&(music||sfx)?'compose':'local',approved:paid&&(music||sfx),maxEffects:6,musicVolume:.1,sfxVolume:.16}});
+   const r=await p.onRunJob('director_execute',{plan,output,voice:task==='idea'?voice:'',music,sfx,fullFrame:task==='idea',encoder:'libx264',performanceMode:'auto',qualityOptions:quality?{mode:'local',maxScenes:2,maxCalls:0,approved:true}:undefined,soundOptions:{mode:paid&&(music||sfx)?'compose':'local',approved:paid&&(music||sfx),maxEffects:6,musicVolume:.1,sfxVolume:.16}});
    if(!r?.project||!r?.media){say(tr('لم يكتمل الإنتاج؛ راجع تقرير الخطأ.','Production failed; check the error report.'));return;}
    p.onDirectorResult(r);clear();say(tr('اكتمل الرندر وأُضيف المشروع القابل للتحرير. راجع النتيجة في المعاينة.','Render complete; editable project loaded. Review the result in the monitor.'));
-  });
  }
+ async function execute(){if(!valid||!check?.ready||artifact?.type!=='production')return;await serial(()=>renderPlan(artifact.plan));}
  return <section className="card-section" aria-label="Conversational creative studio">
   <div className="sec-title">{tr('المخرج الإبداعي — بالمحادثة','Conversational Creative Director')}</div>
   <small>{tr('صف ما تريد، أرفق مرجعاً، ثم راجع النتيجة. المحركات تعمل خلف الكواليس.','Describe your goal, attach a reference, then review. Engines run behind the scenes.')}</small>
@@ -117,8 +121,10 @@ export default function ConversationalStudio(p:Props){
   </select></label>
   <label>{tr('طريقة العمل','Workflow')}<select value={autopilot?'auto':'guided'} disabled={busy} onChange={e=>setAutopilot(e.target.value==='auto')}><option value="guided">{tr('مساعد إبداعي — خطوة بخطوة','Creative copilot — step by step')}</option><option value="auto">{tr('تخطيط وفحص تلقائي ثم اعتماد الرندر','Automatic planning and preflight, then render approval')}</option></select></label>
   <label>{tr('فريق الذكاء الاصطناعي','AI team')}<select value={provider} disabled={busy} onChange={e=>{setProvider(e.target.value);configChange();}}><option value="local-deterministic">{tr('محلي — قواعد ونص صريح','Local — rules and supplied text')}</option><option value="collaborative">{tr('فريق Claude + Antigravity + Codex','Claude + Antigravity + Codex')}</option><option value="codex">Codex</option><option value="claude">Claude</option><option value="antigravity">Antigravity</option></select></label>
-  <div className="mini-card"><button disabled={busy||refs.length>=MAX_REFS} onClick={()=>void addReference()}>{tr('إرفاق فيديو مرجعي','Attach reference video')} ({refs.length}/{MAX_REFS})</button>
-  {refs.map((r,i)=><div key={i}><small>{r.name} · {r.profile.pacingClass} · {r.profile.averageShotLengthSec}s</small><button disabled={busy} onClick={()=>{setRefs(v=>v.filter((_,j)=>j!==i));clear();}}>{tr('إزالة','Remove')}</button></div>)}
+  {autopilot&&<label><input type="checkbox" checked={autoRender} disabled={busy} onChange={e=>setAutoRender(e.target.checked)}/>{tr('متابعة الرندر تلقائياً بعد الفحص والموافقة','Continue to render after preflight and approval')}</label>}
+  {provider!=='local-deterministic'&&<label><input type="checkbox" checked={smartQuestions} disabled={busy} onChange={e=>setSmartQuestions(e.target.checked)}/>{tr('استفسار إبداعي ذكي (طلب إضافي للمحرك)','AI creative clarification (one additional request)')}</label>}
+  <div className="mini-card"><label><input type="checkbox" checked={visualReference} disabled={busy} onChange={e=>setVisualReference(e.target.checked)}/>{tr('تحليل بصري اختياري للمراجع العامة عبر Codex','Optional Codex visual analysis of public references')}</label><button disabled={busy||refs.length>=MAX_REFS} onClick={()=>void addReference()}>{tr('إرفاق فيديو مرجعي','Attach reference video')} ({refs.length}/{MAX_REFS})</button>
+  {refs.map((r,i)=><div key={i}><small>{r.name} · {r.profile.pacingClass} · {r.profile.averageShotLengthSec}s · {r.profile.evidenceLevel}</small>{r.profile.observations?.length>0&&<details><summary>{tr('الملاحظات البصرية','Visual observations')}</summary>{r.profile.observations.map((o:any,j:number)=><p key={j}>{o.time}s · {o.description}</p>)}</details>}<button disabled={busy} onClick={()=>{setRefs(v=>v.filter((_,j)=>j!==i));clear();}}>{tr('إزالة','Remove')}</button></div>)}
   {refs.length>0&&<small>{tr('استلهام القياسات البصرية والإيقاع، وليس نسخ المحتوى.','Inspiration from measured visual style and pacing, not content copying.')}</small>}</div>
   {(task==='raw'||task==='edit')&&<label className="check-row"><input type="checkbox" checked={therapy} disabled={busy} onChange={e=>{setTherapy(e.target.checked);clear();}}/>{tr('حماية التوقيت والخصوصية العلاجية','Protect therapeutic timing and privacy')}</label>}
   {task==='idea'&&<label>{tr('مقاس الفيديو','Video format')}<select value={preset} disabled={busy} onChange={e=>{setPreset(e.target.value);clear();}}>{['landscape','portrait','square','uhd','draft'].map(x=><option key={x}>{x}</option>)}</select></label>}
