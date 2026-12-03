@@ -17,9 +17,6 @@ class CloudVisionTests(unittest.TestCase):
                 self.assertNotIn(str(src),args)
                 self.assertNotIn('ELEVENLABS_API_KEY',kw['env'])
                 return SimpleNamespace(returncode=0,stdout=json.dumps({'frames':[{'description':'first'},{'description':'second'}]}))
-            with patch('cloud_vision.tool',side_effect=lambda name: 'codex.exe'),patch('cloud_vision.subprocess.run',side_effect=fake),patch.dict(os.environ,{'ELEVENLABS_API_KEY':'secret'}):
-                # subprocess is shared with engine.ff; mock only the CLI call in separate test below.
-                pass
             with patch('cloud_vision.tool',return_value='codex.exe'),patch('cloud_vision.ff',side_effect=lambda args:Path(args[-1]).write_bytes(b'frame')),patch('cloud_vision.probe',return_value={'format':{'duration':'2'}}),patch('cloud_vision.duration',return_value=2),patch('cloud_vision.subprocess.run',side_effect=fake),patch.dict(os.environ,{'ELEVENLABS_API_KEY':'secret'}):
                 self.assertEqual(observe(src,[.5,1.5])[1]['description'],'second')
     def test_fixed_route(self):

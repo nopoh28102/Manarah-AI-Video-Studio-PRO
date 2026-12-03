@@ -812,7 +812,7 @@ def hyperframes_render_project(folder, output, progress=lambda s: None):
 
 
 def hyperframes_ai_generate(brief, provider='codex', model='', preset='landscape', duration_sec=6.0, workspace=None, ask=None):
-    """Use connected Codex/Claude/Ollama to generate a structured HyperFrames motion scene project."""
+    """Use connected Codex/Claude/Antigravity to generate a structured HyperFrames motion scene project."""
     if not 1 <= len(str(brief or '').strip()) <= 4000:
         raise ValueError('Enter a motion graphics brief (1–4000 characters)')
     if ask is None:
