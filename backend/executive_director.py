@@ -229,7 +229,8 @@ def _add_sound(p,stage,events,bed,progress):
         src=Path(get_sfx_path('ambient_edu_pad')); target=stage/('music'+src.suffix)
         shutil.copyfile(src,target);p['music']=str(target);p['music_volume']=.07
         p['audioMaster']['ducking']=True
-    for t,sound,volume in events[:24]:
+    for event in events[:24]:
+        t,sound,volume=event[:3]
         if not 0<=t<total-.15: continue
         src=Path(get_sfx_path(sound)); dst=stage/('cue-'+uuid.uuid4().hex+src.suffix)
         shutil.copyfile(src,dst)
@@ -340,7 +341,7 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
         elif renderer=='opus-motion-library':sound,volume='whoosh_fast',.12
         elif renderer in ('manim','manim-deterministic-motion'):sound,volume='ding_highlight',.08
         else:sound,volume='pop_soft',.10
-        events.append((start,sound,volume))
+        events.append((start,sound,volume,clean(s.get('sfxPrompt'),500)))
         log('scene',scene=i,requested=requested,renderer=v.get('renderer','motion'),start=start,duration=min(actual,seconds))
     if cues:
         dest=stage/'captions.srt';save_srt(cues,dest);p['subtitles']=str(dest)

@@ -47,7 +47,9 @@ def settings(raw):
     if mode!='local' and raw.get('approved') is not True:raise PermissionError('Explicit ElevenLabs generation approval required')
     max_effects=raw.get('maxEffects',6)
     if type(max_effects) is not int or not 0<=max_effects<=12:raise ValueError('Effect budget must be 0–12')
-    return {'mode':mode,'prompt':bounded_text(raw.get('prompt','')),'maxEffects':max_effects,
+    ref=raw.get('reference','')
+    if not isinstance(ref,str) or (ref and mode!='video'):raise ValueError('Reference audio requires video mode')
+    return {'mode':mode,'reference':ref,'prompt':bounded_text(raw.get('prompt','')),'maxEffects':max_effects,
         'musicVolume':number(raw.get('musicVolume',.10),0,.30),
         'sfxVolume':number(raw.get('sfxVolume',.16),0,.45)}
 
@@ -123,7 +125,7 @@ def safe_tracks(archive,stage,seconds):
         result[role]=dst
     return result
 
-def video_score(project,stage,prompt,add_sfx,progress):
+def video_score(project,stage,prompt,add_sfx,progress,reference=''):
     seconds=timeline_total_duration(project)
     number(seconds,3,599)
     # Render the actual edited picture including motion and titles, then remove ALL audio
@@ -137,12 +139,18 @@ def video_score(project,stage,prompt,add_sfx,progress):
     progress('Sound Director: render a silent picture reference')
     render_v2(silent,preview,'libx264',progress)
     ff(['-i',str(preview),'-map','0:v:0','-an','-vf','scale=640:640:force_original_aspect_ratio=decrease:force_divisible_by=2,fps=24','-c:v','libx264','-preset','fast','-crf','27','-maxrate','1800k','-bufsize','3600k','-pix_fmt','yuv420p','-movflags','+faststart',str(upload)])
+    if reference:
+        # Never use the original source dialogue. Only the specifically selected authorized audio.
+        validate_audio(reference)
+        ref_video=stage/'sound-reference-with-music.mp4'
+        ff(['-i',str(upload),'-stream_loop','-1','-i',str(Path(reference).resolve(strict=True)),'-map','0:v:0','-map','1:a:0','-c:v','copy','-c:a','aac','-b:a','128k','-t',str(seconds),'-movflags','+faststart',str(ref_video)])
+        upload=ref_video
     actual=duration(probe(upload))
     if not 3<=actual<=600 or abs(actual-seconds)>.35 or upload.stat().st_size>MAX_BYTES:
         raise RuntimeError('Picture reference does not meet ElevenLabs duration, size or synchronization limits')
     out=stage/('eleven-stems.zip' if add_sfx else 'eleven-score.mp3')
     command(['music','video-to-music','--videos',str(upload),'--description',prompt,'--model-id','music_v2_5',
-      '--add-sfx',str(add_sfx).lower(),'--separate-tracks',str(add_sfx).lower(),'--use-audio-as-reference','false',
+      '--add-sfx',str(add_sfx).lower(),'--separate-tracks',str(add_sfx).lower(),'--use-audio-as-reference',str(bool(reference)).lower(),
       '--output-format','mp3_44100_128','--output',str(out)],timeout=900)
     if add_sfx:return safe_tracks(out,stage,seconds)
     dst=stage/'music-ai.wav';normalized_audio(out,dst,seconds)
@@ -175,7 +183,7 @@ def apply(project,stage,opts,music,sfx,events,brief,progress=lambda s:None):
     prompt=music_prompt(brief,opts['prompt'])
     report={'provider':'elevenlabs','mode':mode,'music':False,'effects':0}
     if mode=='video':
-        tracks=video_score(project,stage,prompt,sfx,progress)
+        tracks=video_score(project,stage,prompt,sfx,progress,opts.get('reference',''))
         project['music']=str(tracks['music']);report['music']=True
         if sfx:
             add_effect(project,tracks['sfx'],0,total,opts['sfxVolume'],'AI synchronized SFX stem')
@@ -187,8 +195,9 @@ def apply(project,stage,opts,music,sfx,events,brief,progress=lambda s:None):
         if sfx:
             chosen=[e for e in events if 0<=e[0]<total-.5][:opts['maxEffects']]
             cache={}
-            for start,kind,vol in chosen:
-                description=PROMPTS.get(kind,PROMPTS['pop_soft'])
+            for ev in chosen:
+                start,kind,vol=ev[:3]
+                description=bounded_text(ev[3],500) if len(ev)>3 and ev[3] else PROMPTS.get(kind,PROMPTS['pop_soft'])
                 seconds=1.0 if kind=='whoosh_fast' else .6
                 key=(description,seconds)
                 if key not in cache:

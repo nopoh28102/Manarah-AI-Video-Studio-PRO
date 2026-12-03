@@ -74,3 +74,12 @@ class SoundDirectorTests(unittest.TestCase):
             self.assertAlmostEqual(duration(probe(out)),4,delta=.3)
             self.assertTrue(any(s['codec_type']=='audio' for s in probe(out)['streams']))
             self.assertEqual(src.read_bytes(),original)
+
+    def test_custom_effect_prompt(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d);a=p/'effect.wav'
+            ff(['-f','lavfi','-i','sine=frequency=300:duration=1','-c:a','pcm_s16le',str(a)])
+            project=migrate_to_v2({'clips':[{'path':'unused.mp4','start':0,'end':5}]})
+            with patch('sound_director.sound_effect',return_value=a) as gen:
+                apply(project,p,settings({'mode':'compose','approved':True}),False,True,[(1,'pop_soft',.1,'gentle page turn')],'brief')
+                self.assertEqual(gen.call_args.args[1],'gentle page turn')
