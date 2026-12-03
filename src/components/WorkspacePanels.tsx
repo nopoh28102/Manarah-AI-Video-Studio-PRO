@@ -26,7 +26,7 @@ interface WorkspacePanelsProps {
   onIngestRendered: (r: any, label?: string) => void;
   onDirectorResult: (r: any) => void;
   onProductionRecover: (r:any)=>Promise<void>;
-  onCreativeApply: (project: ProjectV2) => void;
+  onCreativeApply: (project: ProjectV2, asset?: Asset) => void;
   onCreativeSeek: (time: number) => void;
   onOriginalMotion: (r:any,start:number,replaceId?:string)=>void;
   onIngestAudio: (r: any) => void;
@@ -356,7 +356,7 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
       </div>
 
       <div className="inspector-scroll">
-        {(p.mode==='ai'||p.mode==='motion')&&<ConversationalStudio key={p.mode+':'+p.project.id} mode={p.mode} project={p.project} layer={layer} lang={p.lang} busy={p.busy} onRunJob={p.onRunJob} onDirectorResult={p.onDirectorResult} onApply={p.onCreativeApply} onInsert={p.onOriginalMotion}/>}
+        {(p.mode==='ai'||p.mode==='motion')&&<ConversationalStudio key={p.mode+':'+p.project.id} mode={p.mode} project={p.project} layer={layer} clip={clip} lang={p.lang} busy={p.busy} onRunJob={p.onRunJob} onDirectorResult={p.onDirectorResult} onApply={p.onCreativeApply} onInsert={p.onOriginalMotion}/>}
         <AdvancedInspector enabled={p.mode==='ai'||p.mode==='motion'} label={tr('الأدوات الاحترافية والإعدادات المتقدمة','Professional tools and advanced settings')}>
         {(p.mode==='ai'||p.mode==='motion') && <OriginalMotionWorkspace project={p.project} lang={p.lang} busy={p.busy} layer={layer} onRunJob={p.onRunJob} onInsert={p.onOriginalMotion}/>}
         {p.mode==='ai' && <CreativeWorkspace project={p.project} lang={p.lang} busy={p.busy} onRunJob={p.onRunJob} onApply={p.onCreativeApply} onSeek={p.onCreativeSeek}/> }
