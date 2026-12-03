@@ -254,8 +254,10 @@ def _add_sound(p,stage,events,bed,progress):
         length=min(duration(probe(dst)),total-t)
         if length>=.1:p['layers'].append({'kind':'audio','path':str(dst),'start':t,'duration':length,'volume':volume,'trackId':'trk-audio-1'})
 
-def execute(plan,output,voice='',music=False,sfx=False,full_frame=False,encoder='libx264',science=False,science_provider='local-deterministic',progress=lambda s:None,creative_model='',character=None,sound_options=None):
+def execute(plan,output,voice='',music=False,sfx=False,full_frame=False,encoder='libx264',science=False,science_provider='local-deterministic',progress=lambda s:None,creative_model='',character=None,sound_options=None,execution_options=None):
     keys={k:os.environ.get(k) for k in KEYS}
+    from creative_execution import prepare
+    plan,execution_report=prepare(plan,execution_options,progress)
     stage=root()
     count=sum(1 for s in plan.get('scenes',[]) if isinstance(s,dict) and s.get('selected',True))
     if count>24:raise ValueError('Too many scenes')
@@ -263,7 +265,7 @@ def execute(plan,output,voice='',music=False,sfx=False,full_frame=False,encoder=
     try:
         with scoped_keys((),keys):
             result=_execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_provider,progress,creative_model,character,keys,sound_options,stage,journal)
-        journal.complete();return {**result,'runId':stage.name,'taskGraph':journal.data}
+        journal.complete();return {**result,'runId':stage.name,'taskGraph':journal.data,'designExecution':execution_report}
     except Exception as e:
         journal.fail(e);raise
 

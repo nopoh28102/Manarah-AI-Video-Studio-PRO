@@ -75,6 +75,15 @@ from motion_compiler import starter as original_starter, plan as original_plan, 
 from creative_preview import preview as creative_preview
 
 def execute(op,d):
+    if op=='ai_connection_doctor':
+        from creative_execution import connection_doctor
+        return connection_doctor(d['provider'],d.get('approved',False))
+    if op=='design_cache_status':
+        from creative_execution import cache_status
+        return cache_status(d.get('clear') is True)
+    if op=='production_finalize':
+        from production_journal import finalize_checkpoint
+        return finalize_checkpoint(d['runId'],d['project'],d['output'],progress)
     if op=='light_matte':
         from light_matte import isolate
         return isolate(d['source'],d['start'],d['end'],d['executable'],d['modelPath'],d.get('background','#102235'),progress)
@@ -111,7 +120,7 @@ def execute(op,d):
         import uuid
         stage=motion_workspace_root()/('voice-design-'+uuid.uuid4().hex);stage.mkdir(parents=True)
         return sd.design_voice(d['description'],d['previewText'],stage,d.get('approved',False))
-    if op=='director_execute':return director_execute(d['plan'],d['output'],d.get('voice',''),bool(d.get('music')),bool(d.get('sfx')),bool(d.get('fullFrame')),d.get('encoder','libx264'),bool(d.get('science')),d.get('scienceProvider','local-deterministic'),progress,d.get('creativeModel',''),d.get('character'),d.get('soundOptions'))
+    if op=='director_execute':return director_execute(d['plan'],d['output'],d.get('voice',''),bool(d.get('music')),bool(d.get('sfx')),bool(d.get('fullFrame')),d.get('encoder','libx264'),bool(d.get('science')),d.get('scienceProvider','local-deterministic'),progress,d.get('creativeModel',''),d.get('character'),d.get('soundOptions'),d.get('executionOptions'))
     if op=='commercial_stock_status':return commercial_stock_status()
     if op=='commercial_stock_search':return commercial_stock_search(d['provider'],d['kind'],d['query'])
     if op=='commercial_stock_import':return commercial_stock_import(d['provider'],d['kind'],d['query'],d['pageId'],d['start'],d['total'],progress)
