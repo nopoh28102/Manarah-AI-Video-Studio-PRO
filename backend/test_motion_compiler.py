@@ -13,7 +13,7 @@ class MotionCompilerTests(unittest.TestCase):
             self.assertTrue(any(x['codec_type']=='video' for x in probe(r['output'])['streams']))
             # Different sampled frames demonstrate actual motion, not static output.
             a=Path(d)/'a.png';b=Path(d)/'b.png'
-            ff(['-ss','.15','-i',r['output'],'-frames:v','1',str(a)])
+            ff(['-ss','0.15','-i',r['output'],'-frames:v','1',str(a)])
             ff(['-ss','1.4','-i',r['output'],'-frames:v','1',str(b)])
             self.assertNotEqual(a.read_bytes(),b.read_bytes())
     def test_reject_code_and_nan(self):
