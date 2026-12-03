@@ -783,7 +783,25 @@ app.whenReady().then(async () => {
         }
         const studioLayout = await w.webContents.executeJavaScript(`(async()=>{const results=[];for(const mode of ['ai','motion']){document.querySelector('[data-workspace="'+mode+'"]')?.click();await new Promise(r=>setTimeout(r,350));const chat=document.querySelector('[aria-label="Conversational creative studio"]');const next=chat?.nextElementSibling;results.push(!!chat&&!!chat.querySelector('[aria-label="Creative request"]')&&next?.tagName==='DETAILS'&&!next.open);}return results.every(Boolean);})()`);
         if (!studioLayout) throw Error('Chat-first workspace smoke failed');
-        if (process.argv.includes('--media-smoke-test')) await mediaSmoke(w);
+        if (process.argv.includes('--media-smoke-test')) {
+          await mediaSmoke(w);
+          const chatFlow = await w.webContents.executeJavaScript(`(async()=>{
+            const wait=async(fn)=>{for(let i=0;i<160;i++){const v=fn();if(v)return v;await new Promise(r=>setTimeout(r,100));}throw Error('Creative UI timeout');};
+            document.querySelector('[data-workspace="ai"]')?.click();
+            const input=await wait(()=>document.querySelector('[aria-label="Creative request"]'));
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,'Hello from Manarah. A short original scene.');
+            input.dispatchEvent(new Event('input',{bubbles:true}));
+            const submit=await wait(()=>{const b=document.querySelector('[aria-label="Submit creative request"]');return b&&!b.disabled&&b;});
+            submit.click();
+            await wait(()=>document.querySelector('[aria-label="Creative storyboard"]'));
+            const preflight=await wait(()=>{const b=document.querySelector('[aria-label="Creative preflight"]');return b&&!b.disabled&&b;});
+            preflight.click();
+            await wait(()=>document.querySelector('[data-creative-ready="true"]'));
+            return true;
+          })()`);
+          if(!chatFlow)throw Error('Packaged conversational workflow failed');
+          console.log('PACKAGED CONVERSATIONAL PLAN AND PREFLIGHT PASSED');
+        }
         app.exit(0);
       } catch (e) {
         console.error(e);
