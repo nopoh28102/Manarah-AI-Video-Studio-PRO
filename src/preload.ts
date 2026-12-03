@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('studio', {
   saveKey: (key: string) => ipcRenderer.invoke('set-voice-key', key),
   reopen: (paths: string[]) => ipcRenderer.invoke('reopen-project-media', paths),
   reveal: (p: string) => ipcRenderer.invoke('reveal', p),
+  mcpConfig: () => ipcRenderer.invoke('mcp-config'),
   appInfo: () => ipcRenderer.invoke('app-info'),
   minimize: () => ipcRenderer.invoke('win:minimize'),
   maximize: () => ipcRenderer.invoke('win:maximize'),

@@ -84,7 +84,7 @@ const operations = new Set([
   'motion_templates', 'hf_create', 'hf_list', 'hf_load', 'hf_update', 'hf_render', 'hf_ai_generate',
   'remotion_inspect', 'remotion_props_render',
   'provider_caps', 'agents_12_run', 'agents_sessions', 'one_prompt_produce',
-  'semantic_pro', 'style_analyze', 'style_list', 'brand_kit_list', 'brand_kit_save', 'shorts_export_pro',
+  'semantic_pro', 'style_analyze', 'conversational_reference', 'conversational_clarify', 'conversational_compare', 'style_list', 'brand_kit_list', 'brand_kit_save', 'shorts_export_pro',
   'hardware_profile', 'engine_manager', 'engine_custom_path', 'vmaf_measure',
   'audio_master_pro', 'self_improve_quality', 'vfx_pro',
   'character_pro_save', 'character_pro_list', 'character_animate_pro',
@@ -172,6 +172,9 @@ function worker(op: string, data: any) {
   if (active) throw Error('Another operation is running');
   if (!operations.has(op)) throw Error('Unknown operation: ' + op);
   verify(data);
+  if(op==='conversational_compare'){
+    for(const file of [data?.before,data?.after]) if(typeof file!=='string'||!authorized(file)||!existsSync(file)) throw Error('Select or render both authorized candidate videos first');
+  }
   const id = randomUUID();
   const dev = !app.isPackaged;
   const root = dev ? path.join(app.getAppPath(), 'backend') : path.join(process.resourcesPath, 'backend');
@@ -498,6 +501,13 @@ async function handleProduceViralReel(data: any) {
 }
 
 function setup() {
+  ipcMain.handle('mcp-config', () => {
+    const root=app.isPackaged?path.join(process.resourcesPath,'backend'):path.join(app.getAppPath(),'backend');
+    const py=app.isPackaged?null:resolveDevPython();
+    const command=py?py.executable:path.join(root,process.platform==='win32'?'worker.exe':'worker');
+    const args=py?[...py.prefixArgs,path.join(root,'worker.py'),'--mcp']:['--mcp'];
+    return {mcpServers:{manarah:{command,args,env:{MANARAH_DB:path.join(app.getPath('userData'),'projects.sqlite'),MANARAH_ASSETS:app.isPackaged?path.join(process.resourcesPath,'assets'):path.join(app.getAppPath(),'assets'),PATH:[path.join(root,'ffmpeg'),process.env.PATH||''].join(path.delimiter),PYTHONUTF8:'1',MANARAH_MCP_ALLOW_PAID:'0'}}}};
+  });
   protocol.handle('studio-media', (req) => {
     const u = new URL(req.url);
     const f = media.get(u.pathname.slice(1));
@@ -778,14 +788,42 @@ app.whenReady().then(async () => {
         if (!layout.dock || layout.modes < 11 || layout.screen < layout.viewport * 0.25) {
           throw Error('Dock layout smoke failed ' + JSON.stringify(layout));
         }
-        if (process.argv.includes('--media-smoke-test')) await mediaSmoke(w);
+        const studioLayout = await w.webContents.executeJavaScript(`(async()=>{const results=[];for(const mode of ['ai','motion']){document.querySelector('[data-workspace="'+mode+'"]')?.click();await new Promise(r=>setTimeout(r,350));const chat=document.querySelector('[aria-label="Conversational creative studio"]');const next=chat?.nextElementSibling;results.push(!!chat&&!!chat.querySelector('[aria-label="Creative request"]')&&next?.tagName==='DETAILS'&&!next.open);}return results.every(Boolean);})()`);
+        if (!studioLayout) throw Error('Chat-first workspace smoke failed');
+        if (process.argv.includes('--media-smoke-test')) {
+          await mediaSmoke(w);
+          // React portals and auto-discovery jobs settle asynchronously after mode switches.
+          // Drive the real Chromium input, not a synthetic input on a possibly stale textarea.
+          const waitFor = async (stage: string, predicate: string, timeout = 22000) => {
+            const until = Date.now() + timeout;
+            while (Date.now() < until) {
+              const state: any = await w.webContents.executeJavaScript(`(()=>{const panel=document.querySelector('[aria-label="Conversational creative studio"]');const modal=document.querySelector('.pro-modal');return {ok:!!(${predicate}),mode:panel?.getAttribute('data-creative-mode'),task:panel?.getAttribute('data-creative-task'),busy:panel?.getAttribute('data-creative-busy'),modal:modal?.textContent?.slice(0,800),chat:panel?.querySelector('[role="log"]')?.textContent?.slice(-800),check:panel?.querySelector('[data-creative-ready]')?.getAttribute('data-creative-ready')};})()`);
+              if(state.modal) throw Error('Creative UI '+stage+': '+state.modal);
+              if(state.ok){console.log('CREATIVE UI PASS: '+stage);return;}
+              await new Promise(r=>setTimeout(r,100));
+            }
+            const details = await w.webContents.executeJavaScript(`(()=>{const panel=document.querySelector('[aria-label="Conversational creative studio"]');return {mode:panel?.getAttribute('data-creative-mode'),task:panel?.getAttribute('data-creative-task'),busy:panel?.getAttribute('data-creative-busy'),chat:panel?.querySelector('[role="log"]')?.textContent?.slice(-800),check:panel?.querySelector('[data-creative-ready]')?.parentElement?.textContent?.slice(0,800),input:panel?.querySelector('textarea')?.value};})()`);
+            throw Error('Creative UI timeout at '+stage+': '+JSON.stringify(details));
+          };
+          await w.webContents.executeJavaScript(`document.querySelector('[data-workspace="ai"]')?.click()`);
+          await waitFor('AI idea workspace ready', `panel?.getAttribute('data-creative-mode')==='ai'&&panel?.getAttribute('data-creative-task')==='idea'&&panel?.getAttribute('data-creative-busy')==='false'&&panel?.querySelector('textarea:not([disabled])')`);
+          await w.webContents.executeJavaScript(`document.querySelector('[aria-label="Creative request"]').focus()`);
+          w.webContents.focus();
+          await w.webContents.insertText('Hello from Manarah. A short original scene.');
+          await waitFor('prompt accepted',`panel?.querySelector('[aria-label="Submit creative request"]:not([disabled])')&&panel?.querySelector('textarea')?.value.includes('Hello from Manarah')`);
+          await w.webContents.executeJavaScript(`document.querySelector('[aria-label="Submit creative request"]').click()`);
+          await waitFor('storyboard returned',`panel?.querySelector('[aria-label="Creative storyboard"]')&&panel?.querySelector('[aria-label="Creative preflight"]:not([disabled])')`,30000);
+          await w.webContents.executeJavaScript(`document.querySelector('[aria-label="Creative preflight"]').click()`);
+          await waitFor('preflight ready',`panel?.querySelector('[data-creative-ready="true"]')`,30000);
+          console.log('PACKAGED CONVERSATIONAL PLAN AND PREFLIGHT PASSED');
+        }
         app.exit(0);
       } catch (e) {
         console.error(e);
         app.exit(1);
       }
     });
-    setTimeout(() => app.exit(2), 90000).unref();
+    setTimeout(() => { console.error('Smoke test exceeded overall timeout'); app.exit(2); }, process.argv.includes('--media-smoke-test') ? 140000 : 90000).unref();
   }
   app.on('activate', () => {
     if (!win) create();

@@ -1,5 +1,6 @@
 """JSON-only worker for Electron. All paths selected by main process; no GUI."""
 import sys,json,os,sqlite3,time,traceback
+from contextlib import contextmanager, closing
 if hasattr(sys.stdin,'reconfigure'): sys.stdin.reconfigure(encoding='utf-8',errors='replace')
 if hasattr(sys.stdout,'reconfigure'): sys.stdout.reconfigure(encoding='utf-8',errors='replace')
 if hasattr(sys.stderr,'reconfigure'): sys.stderr.reconfigure(encoding='utf-8',errors='replace')
@@ -57,10 +58,11 @@ from reels_engine import (
 )
 
 def progress(s): print(s,file=sys.stderr,flush=True)
+@contextmanager
 def db():
-    connection=sqlite3.connect(os.environ.get('MANARAH_DB',str(Path.home()/'.manarah-projects.sqlite')))
-    connection.execute('CREATE TABLE IF NOT EXISTS projects (name TEXT PRIMARY KEY, data TEXT NOT NULL, updated REAL NOT NULL)')
-    return connection
+    with closing(sqlite3.connect(os.environ.get('MANARAH_DB',str(Path.home()/'.manarah-projects.sqlite')))) as connection, connection:
+        connection.execute('CREATE TABLE IF NOT EXISTS projects (name TEXT PRIMARY KEY, data TEXT NOT NULL, updated REAL NOT NULL)')
+        yield connection
 
 from director_stock import candidates as director_stock_candidates
 from executive_director import plan_raw as director_raw, plan_idea as director_idea, plan_blueprint as director_blueprint, execute as director_execute
@@ -75,6 +77,15 @@ from motion_compiler import starter as original_starter, plan as original_plan, 
 from creative_preview import preview as creative_preview
 
 def execute(op,d):
+    if op=='conversational_reference':
+        from conversational_director import reference
+        return reference(d['path'],d.get('visual',False),d.get('approved',False))
+    if op=='conversational_compare':
+        from conversational_director import compare_variants
+        return compare_variants(d['before'],d['after'],d['beforeScene'],d['afterScene'],d.get('visual',False),d.get('approved',False))
+    if op=='conversational_clarify':
+        from conversational_director import clarify
+        return clarify(d['brief'],d['provider'],d['task'],d.get('approved',False))
     if op=='pipeline_preflight':
         from pipeline_preflight import inspect
         return inspect(d['plan'],d.get('voice',''),d.get('character'),d.get('autoDesign',False),d.get('qualityMode','off'),d.get('qualityCalls',0))
@@ -295,6 +306,10 @@ def execute(op,d):
                 return json.loads(row[0])
     raise ValueError('Unknown operation')
 if __name__=='__main__':
+    if '--mcp' in sys.argv:
+        from studio_mcp_server import serve
+        serve(execute)
+        sys.exit(0)
     try:
         from adaptive_performance import scope
         payload=json.load(sys.stdin);data=payload.get('data',{})

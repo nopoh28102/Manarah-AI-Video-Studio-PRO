@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "name": "Original opening card",
+  "preset": "portrait",
+  "duration": 5,
+  "background": "#142536",
+  "elements": [
+    {
+      "kind": "rect",
+      "color": "#25B6AA",
+      "width": 0.15,
+      "height": 0.012,
+      "keyframes": [
+        {
+          "t": 0,
+          "x": 0.5,
+          "y": 0.19,
+          "scale": 0.5,
+          "opacity": 0
+        },
+        {
+          "t": 0.4,
+          "x": 0.5,
+          "y": 0.19,
+          "scale": 1,
+          "opacity": 1
+        },
+        {
+          "t": 5,
+          "x": 0.5,
+          "y": 0.19,
+          "scale": 1,
+          "opacity": 1
+        }
+      ]
+    },
+    {
+      "kind": "text",
+      "text": "فكرة واحدة تغيّر المشهد",
+      "color": "#F4F7FB",
+      "fontSize": 0.058,
+      "keyframes": [
+        {
+          "t": 0.15,
+          "x": 0.5,
+          "y": 0.47,
+          "scale": 0.96,
+          "opacity": 0
+        },
+        {
+          "t": 0.65,
+          "x": 0.5,
+          "y": 0.4,
+          "scale": 1,
+          "opacity": 1
+        },
+        {
+          "t": 5,
+          "x": 0.5,
+          "y": 0.4,
+          "scale": 1,
+          "opacity": 1
+        }
+      ]
+    },
+    {
+      "kind": "circle",
+      "color": "#F4A261",
+      "width": 0.12,
+      "height": 0.12,
+      "keyframes": [
+        {
+          "t": 0.3,
+          "x": 0.5,
+          "y": 0.67,
+          "scale": 0.4,
+          "opacity": 0
+        },
+        {
+          "t": 0.85,
+          "x": 0.5,
+          "y": 0.64,
+          "scale": 1,
+          "opacity": 1
+        },
+        {
+          "t": 5,
+          "x": 0.5,
+          "y": 0.64,
+          "scale": 1,
+          "opacity": 1
+        }
+      ]
+    }
+  ]
+}

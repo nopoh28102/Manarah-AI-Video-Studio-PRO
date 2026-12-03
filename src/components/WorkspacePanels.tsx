@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import CreativeWorkspace from './CreativeWorkspace';
+import ConversationalStudio from './ConversationalStudio';
 import OriginalMotionWorkspace from './OriginalMotionWorkspace';
 import {
   Sparkles, Wand2, Play, Cpu, Sliders, ShieldCheck, Palette, Volume2,
@@ -25,7 +26,7 @@ interface WorkspacePanelsProps {
   onIngestRendered: (r: any, label?: string) => void;
   onDirectorResult: (r: any) => void;
   onProductionRecover: (r:any)=>Promise<void>;
-  onCreativeApply: (project: ProjectV2) => void;
+  onCreativeApply: (project: ProjectV2, asset?: Asset) => void;
   onCreativeSeek: (time: number) => void;
   onOriginalMotion: (r:any,start:number,replaceId?:string)=>void;
   onIngestAudio: (r: any) => void;
@@ -355,6 +356,8 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
       </div>
 
       <div className="inspector-scroll">
+        {(p.mode==='ai'||p.mode==='motion')&&<ConversationalStudio key={p.mode+':'+p.project.id} mode={p.mode} project={p.project} layer={layer} clip={clip} lang={p.lang} busy={p.busy} onRunJob={p.onRunJob} onDirectorResult={p.onDirectorResult} onApply={p.onCreativeApply} onInsert={p.onOriginalMotion}/>}
+        <AdvancedInspector enabled={p.mode==='ai'||p.mode==='motion'} label={tr('الأدوات الاحترافية والإعدادات المتقدمة','Professional tools and advanced settings')}>
         {(p.mode==='ai'||p.mode==='motion') && <OriginalMotionWorkspace project={p.project} lang={p.lang} busy={p.busy} layer={layer} onRunJob={p.onRunJob} onInsert={p.onOriginalMotion}/>}
         {p.mode==='ai' && <CreativeWorkspace project={p.project} lang={p.lang} busy={p.busy} onRunJob={p.onRunJob} onApply={p.onCreativeApply} onSeek={p.onCreativeSeek}/> }
         {p.mode==='ai'&&clip&&<div className="card-section">
@@ -1736,7 +1739,10 @@ export default function WorkspacePanels(p: WorkspacePanelsProps) {
             <pre dir="ltr">{JSON.stringify(p.report, null, 2)}</pre>
           </details>
         )}
+        </AdvancedInspector>
       </div>
     </div>
   );
 }
+
+function AdvancedInspector({enabled,label,children}:{enabled:boolean;label:string;children:React.ReactNode}){return enabled?<details className="card-section"><summary>{label}</summary>{children}</details>:<>{children}</>;}

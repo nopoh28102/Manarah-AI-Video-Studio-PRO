@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { version } from '../../package.json';
 import {
   FolderOpen, Save, Undo2, Redo2, Download, Maximize2, Minimize2, X, Square,
   Languages, LayoutGrid, Focus, Film,
@@ -45,7 +46,7 @@ export default function TitleBar(p: TitleBarProps) {
           <div className="brand-mark"><Film size={15} /></div>
           <div className="brand-copy">
             <strong>{t.brand}</strong>
-            <span>v2.0 · HYBRID AI NLE</span>
+            <span>v{version} · HYBRID AI NLE</span>
           </div>
         </div>
 
@@ -109,6 +110,7 @@ export default function TitleBar(p: TitleBarProps) {
         {WORKSPACE_MODES.map((m) => (
           <button
             key={m.id}
+            data-workspace={m.id}
             className={'mode-pill ' + (p.mode === m.id ? 'active' : '')}
             onClick={() => p.onModeChange(m.id)}
           >

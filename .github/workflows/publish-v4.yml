@@ -1,0 +1,71 @@
+name: Publish verified V4 installer
+on:
+  workflow_run:
+    workflows: ['Electron Studio tests and Windows installer']
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: manarah-release-v4
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+      TAG: v4.0.0
+      INSTALLER: Manarah-AI-Video-Studio-PRO-Setup-x64.exe
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Gate release on completed V4 and exact successful CI
+        id: gate
+        run: |
+          set -euo pipefail
+          echo 'ready=false' >> "$GITHUB_OUTPUT"
+          test "$(git rev-parse HEAD)" = "$TESTED_SHA"
+          if [ "$(jq -r .version package.json)" != "4.0.0" ] || [ ! -f .github/v4-release-ready ]; then
+            echo "V4 scope not marked complete; no publication."
+            exit 0
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > /tmp/run.json
+          jq -e --arg sha "$TESTED_SHA" '.head_sha == $sha and .head_branch == "main" and .event == "push" and .conclusion == "success" and .path == ".github/workflows/ci.yml"' /tmp/run.json
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; no overwrite."
+            exit 0
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG"; then
+            echo "Tag already exists; no overwrite."
+            exit 0
+          fi
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
+      - name: Download exact installer and verify SHA256
+        if: steps.gate.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/installer
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name Manarah-Electron-Windows-Setup --dir /tmp/installer
+          cd /tmp/installer
+          test -s "$INSTALLER"
+          sha256sum "$INSTALLER" > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+      - name: Draft, verify uploaded installer, then publish
+        if: steps.gate.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          cd /tmp/installer
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$TESTED_SHA" --draft --title "Manarah AI Video Studio PRO 4.0.0" --generate-notes "$INSTALLER" SHA256SUMS.txt
+          mkdir -p /tmp/verified
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$INSTALLER" --pattern SHA256SUMS.txt --dir /tmp/verified
+          cmp SHA256SUMS.txt /tmp/verified/SHA256SUMS.txt
+          cd /tmp/verified
+          sha256sum --check SHA256SUMS.txt
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,isDraft,tagName,assets
