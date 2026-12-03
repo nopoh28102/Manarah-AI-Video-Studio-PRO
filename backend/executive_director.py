@@ -256,20 +256,18 @@ def _add_sound(p,stage,events,bed,progress):
 
 def execute(plan,output,voice='',music=False,sfx=False,full_frame=False,encoder='libx264',science=False,science_provider='local-deterministic',progress=lambda s:None,creative_model='',character=None,sound_options=None,execution_options=None):
     keys={k:os.environ.get(k) for k in KEYS}
-    from creative_execution import prepare
-    plan,execution_report=prepare(plan,execution_options,progress)
     stage=root()
     count=sum(1 for s in plan.get('scenes',[]) if isinstance(s,dict) and s.get('selected',True))
     if count>24:raise ValueError('Too many scenes')
-    journal=Journal(stage,plan.get('mode'),count,science,music or sfx)
+    journal=Journal(stage,plan.get('mode'),count,science,music or sfx,design=execution_options is not None)
     try:
         with scoped_keys((),keys):
-            result=_execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_provider,progress,creative_model,character,keys,sound_options,stage,journal)
-        journal.complete();return {**result,'runId':stage.name,'taskGraph':journal.data,'designExecution':execution_report}
+            result=_execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_provider,progress,creative_model,character,keys,sound_options,stage,journal,execution_options)
+        journal.complete();return {**result,'runId':stage.name,'taskGraph':journal.data}
     except Exception as e:
         journal.fail(e);raise
 
-def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_provider,progress,creative_model,character,keys,sound_options,stage,journal):
+def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_provider,progress,creative_model,character,keys,sound_options,stage,journal,execution_options):
     output=new_output(output)
     if encoder=='auto':
         from manarah_mastering import encoder_inventory
@@ -293,6 +291,19 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
     if sound_opts['mode']!='local' and (music or sfx):
         if plan.get('therapy',False) and sound_opts['mode']=='video':raise ValueError('Do not upload therapy footage; use local or prompt-only sound design')
         sound_director.preflight(p,sound_opts,music,sfx)
+    execution_report={'calls':0,'reused':0,'completed':0}
+    if execution_options is not None:
+        if not scenes:raise ValueError('Select scenes before approving external design')
+        for s in scenes:
+            if s.get('route','auto') not in ROUTES:raise ValueError('Unknown scene route')
+            seconds=s.get('duration')
+            if isinstance(seconds,bool) or not isinstance(seconds,(float,int)) or not math.isfinite(seconds) or not 2<=seconds<=15:raise ValueError('Invalid scene duration')
+        from creative_execution import prepare
+        journal.begin('design')
+        plan,execution_report=prepare(plan,execution_options,progress)
+        scenes=[s for s in plan['scenes'] if s.get('selected',True)]
+        journal.data['designExecution']=execution_report
+        journal.finish('design')
     decisions=[]; events=[]; cues=[]; notes=[]
     def log(stage_name,**data):
         decisions.append({'stage':stage_name,**data})
@@ -423,5 +434,5 @@ def _execute(plan,output,voice,music,sfx,full_frame,encoder,science,science_prov
     log('quality',repair=r.get('repair'),issues=r.get('issuesDetected'),humanApprovalRequired=True)
     (stage/'project.json').write_text(json.dumps(p,ensure_ascii=False,indent=2),encoding='utf-8')
     journal.checkpoint(p);journal.finish('render')
-    return {**r,'project':p,'directorLog':decisions,'reviewRequired':True,'manifest':str(stage/'director.json'),
+    return {**r,'project':p,'directorLog':decisions,'designExecution':execution_report,'reviewRequired':True,'manifest':str(stage/'director.json'),
       'notes':['Scientific and artistic judgment remains human-reviewed. Final audio repair can differ from editable project.']}

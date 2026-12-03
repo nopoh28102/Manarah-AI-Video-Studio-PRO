@@ -39,6 +39,7 @@ class ExecutionTests(unittest.TestCase):
             from production_journal import list_runs
             runs=list_runs();run=runs[0]
             saved=recover(run['runId'])['project']
+            with self.assertRaises(ValueError):finalize_checkpoint(run['runId'],{**saved,'title':'changed'},Path(d)/'invalid.mp4')
             result=finalize_checkpoint(run['runId'],saved,Path(d)/'resumed.mp4')
             self.assertTrue(result['review']['decoded'])
             self.assertTrue(result['resumedLocalRender'])

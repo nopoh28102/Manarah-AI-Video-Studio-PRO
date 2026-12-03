@@ -1,5 +1,5 @@
 """Bounded execution of approved scene design tasks, with persistent validated results."""
-import copy,json,hashlib,os,time
+import copy,json
 from pathlib import Path
 from production_journal import atomic
 from motion_studio import motion_workspace_root
@@ -19,7 +19,9 @@ def prepare(plan,options=None,progress=lambda s:None,designer=design):
     if provider not in ('antigravity','codex','claude'):raise ValueError('Select one scene design provider')
     limit=options.get('maxCalls',3)
     if type(limit) is not int or not 1<=limit<=12:raise ValueError('Budget must be 1–12 calls')
+    from timeline_bridge import EXTENDED_PRESETS
     preset=p['project']['preset'];tasks=[]
+    if preset not in EXTENDED_PRESETS:raise ValueError('Unsupported scene preset')
     for scene in p.get('scenes',[]):
         if eligible(scene):
             # Only send approved visible scene text, not project paths, footage or transcript.
@@ -28,7 +30,7 @@ def prepare(plan,options=None,progress=lambda s:None,designer=design):
             seconds=scene['duration']
             if isinstance(seconds,bool) or not isinstance(seconds,(int,float)) or not 2<=seconds<=15:raise ValueError('Invalid scene duration')
             brief=title+' — '+'; '.join(items)
-            key=digest([1,provider,preset,seconds,brief])
+            key=digest([1,provider,preset,float(seconds),brief])
             tasks.append((scene,brief,key))
     folder=motion_workspace_root()/'creative-design-cache';folder.mkdir(parents=True,exist_ok=True)
     def cached(key,scene):

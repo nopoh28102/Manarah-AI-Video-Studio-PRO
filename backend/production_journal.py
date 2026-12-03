@@ -18,9 +18,10 @@ def atomic(path,data):
     finally:tmp.unlink(missing_ok=True)
 
 class Journal:
-    def __init__(self,stage,mode,count,science,sound):
+    def __init__(self,stage,mode,count,science,sound,design=False):
         self.stage=Path(stage)
-        tasks=[{'id':'evidence','dependsOn':[],'status':'pending' if science and count else 'skipped'}]
+        tasks=[{'id':'design','dependsOn':[],'status':'pending'}] if design else []
+        tasks.append({'id':'evidence','dependsOn':['design'] if design else [],'status':'pending' if science and count else 'skipped'})
         previous='evidence'
         for i in range(count):
             ident=f'scene:{i+1}'
@@ -102,10 +103,9 @@ def finalize_checkpoint(run_id,project,output,progress=lambda s:None):
     """Resume only final local render once every upstream stage is completed.
     The caller must reauthorize recovered media through the existing native file flow.
     Never rerun a cloud task or generate missing audio."""
-    from creative_core import digest
     from pro_engines import self_improve_quality_loop
     saved=recover(run_id)
-    if digest(saved['project'])!=digest(project):raise ValueError('Checkpoint changed; recover original snapshot')
+    if saved['project']!=project:raise ValueError('Checkpoint changed; recover original snapshot')
     folder=motion_workspace_root().resolve()/run_id;state=_load(folder)
     tasks=state['tasks']
     if not tasks or tasks[-1]['id']!='render' or any(t['status'] not in ('completed','review_required','skipped') for t in tasks[:-1]):
